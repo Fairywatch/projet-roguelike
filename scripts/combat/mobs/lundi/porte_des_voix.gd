@@ -95,6 +95,13 @@ func _physics_process(delta: float) -> void:
 	if phase == 2 and p and state != State.DEAD:
 		p.add_external_velocity((global_position - p.global_position).normalized() * PULL_SPEED)
 
+# Phase 2 : le noir derriere la porte aspire, doucement (des trainees plus pales).
+func _draw() -> void:
+	super()
+	var p := Hazards.player()
+	if phase == 2 and p and state != State.DEAD:
+		Fx.draw_suction(self, Vector2.ZERO, to_local(p.global_position), FOG_COLOR.lightened(0.5), 0.5)
+
 func _on_attack_begin() -> void:
 	cycle += 1
 	var direction := player.global_position - global_position

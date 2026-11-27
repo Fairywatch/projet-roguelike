@@ -15,6 +15,13 @@ const ELITE_HP := 1.6
 const ELITE_SCALE := 1.35
 # Part du palier de difficulte appliquee aux PV des boss (le rythme, lui, suit tout le palier).
 const BOSS_HP_SCALING := 0.5
+# Somnolence (plumes de la rafale) : l'ennemi se traine et souffle plus longtemps entre deux
+# attaques ; deux fois moins chez les boss. Ses annonces d'attaque ne changent pas.
+const DROWSY_SPEED := 0.35
+const DROWSY_COOLDOWN := 1.8
+const DROWSY_BOSS_SPEED := 0.65
+const DROWSY_BOSS_COOLDOWN := 1.35
+const DROWSY_COLOR := Color(0.82, 0.88, 1.0)
 
 var chase_speed := 70.0
 var attack_range := 55.0
@@ -35,6 +42,11 @@ var action_id := 0
 var bob_time := randf() * TAU
 var telegraph_time := 0.0  # temps ecoule depuis le debut de l'annonce d'attaque
 var hit_kick := Vector2.ZERO  # recul visuel du sprite quand il est touche (revient tout seul)
+var drowsy_timer := 0.0  # somnolence restante (voir drowse)
+# Facteurs de la somnolence, appliques a l'usage (deplacement, souffle entre deux attaques) sans
+# toucher a chase_speed ni cooldown_duration, que certains boss changent en cours de combat.
+var drowsy_speed := 1.0
+var drowsy_cooldown := 1.0
 
 # Bestiaire par nuit (scripts/combat/mobs/<nuit>/) : nom affiche, boss, variantes.
 var display_name := ""
@@ -197,7 +209,11 @@ func _sprite_half_height() -> float:
 	return sprite.texture.get_height() * sprite.scale.y / 2.0
 
 func _process(delta: float) -> void:
-	bob_time += delta
+	if drowsy_timer > 0.0:
+		drowsy_timer -= delta
+		if drowsy_timer <= 0.0:
+			_wake()
+	bob_time += delta * (0.4 if drowsy_timer > 0.0 else 1.0)  # il dodeline au ralenti
 	if state == State.TELEGRAPH:
 		telegraph_time += delta
 	# Le recul retombe vite, mais pas pendant l'arret sur image (delta presque nul) : le coup se lit.
@@ -213,6 +229,8 @@ func _draw() -> void:
 	Fx.draw_shadow(self, half, body_width)
 	if state == State.TELEGRAPH:
 		_draw_telegraph(half, body_width)
+	if drowsy_timer > 0.0 and state != State.DEAD:
+		_draw_sleep(half)
 	if hp < max_hp and state != State.DEAD:
 		var ratio := clampf(float(hp) / max_hp, 0.0, 1.0)
 		var top := -half - 10.0
@@ -246,7 +264,7 @@ func _physics_process(_delta: float) -> void:
 			velocity = Vector2.ZERO
 			_start_telegraph()
 		else:
-			velocity = _chase_velocity(to_player)
+			velocity = _chase_velocity(to_player) * drowsy_speed
 	else:
 		velocity = Vector2.ZERO
 	move_and_slide()
@@ -297,7 +315,7 @@ func _on_attack_end() -> void:
 func _start_cooldown() -> void:
 	state = State.COOLDOWN
 	sprite.modulate = base_color
-	if await _wait(cooldown_duration):
+	if await _wait(cooldown_duration * drowsy_cooldown):
 		state = State.CHASE
 
 func take_hit(damage: int = 1) -> void:
@@ -348,6 +366,33 @@ func _die() -> void:
 
 func _on_death() -> void:
 	pass
+
+# Somnolence : ralenti pour `duration` secondes ; un nouveau coup prolonge, sans cumuler.
+func drowse(duration: float) -> void:
+	if state == State.DEAD:
+		return
+	drowsy_speed = DROWSY_BOSS_SPEED if is_boss else DROWSY_SPEED
+	drowsy_cooldown = DROWSY_BOSS_COOLDOWN if is_boss else DROWSY_COOLDOWN
+	drowsy_timer = maxf(drowsy_timer, duration)
+
+func _wake() -> void:
+	drowsy_timer = 0.0
+	drowsy_speed = 1.0
+	drowsy_cooldown = 1.0
+
+# Deux "z" qui montent au-dessus de sa tete et s'effacent, sur la grille des pixels d'art.
+func _draw_sleep(half: float) -> void:
+	for k in 2:
+		var t := fposmod(bob_time * 0.9 + k * 0.5, 1.0)
+		# a droite de la tete : le "!" d'une annonce d'attaque reste lisible au centre
+		var at := (Vector2(16.0 + k * 8.0 + 3.0 * sin(t * TAU), -half - 4.0 - t * 26.0) / 2.0).round() * 2.0
+		var a := sin(t * PI)
+		var s := 3.0 if k == 0 else 2.0
+		var strokes := [[Vector2(-2, -2), Vector2(2, -2)], [Vector2(2, -2), Vector2(-2, 2)], [Vector2(-2, 2), Vector2(2, 2)]]
+		for line in strokes:
+			draw_line(at + line[0] * s, at + line[1] * s, Color(0.1, 0.06, 0.18, a * 0.8), 6.0)
+		for line in strokes:
+			draw_line(at + line[0] * s, at + line[1] * s, Color(DROWSY_COLOR, a), 3.0)
 
 func apply_slow(duration: float, factor: float) -> void:
 	if state == State.DEAD:

@@ -83,9 +83,6 @@ func _ready() -> void:
 	player.reset_physics_interpolation()  # sinon il glisse depuis (0, 0) a la premiere image
 	_spawn_wanderers(floor_data, floor_meta, size_ratio)
 
-	if GameState.pending_ground_item != "":
-		floor_meta["ground_items"].append({"id": GameState.pending_ground_item, "pos": player.global_position + Vector2(70, 0)})
-		GameState.pending_ground_item = ""
 	for entry in floor_meta["ground_items"]:
 		_spawn_pickup(entry)
 
@@ -117,7 +114,7 @@ func place_text(floor_family: int) -> String:
 		return "%s  -  Étage %d%s\n%s  ·  %s" % [GameState.tower()["name"], GameState.floor_index, record, place, FAMILY_NAMES[floor_family]]
 	return "%s  -  Étage %d / %d\n%s" % [GameState.tower()["name"], GameState.floor_index, GameState.floor_count() - 1, FAMILY_NAMES[floor_family]]
 
-# La regle monte au fil de la nuit : 0 au premier etage, 1 au dernier (et dans les profondeurs).
+# La regle monte au fil de la nuit : 0 au premier etage, 1 au dernier.
 static func rule_strength() -> float:
 	return GameState.night_progress()
 
@@ -180,12 +177,6 @@ func _spawn_floor_exit(floor_data) -> void:
 	exit_position = _cell_to_world(floor_data.exit_cell)
 	exit.position = exit_position
 	generated_root.add_child(exit)
-
-	if GameState.floor_index == 0 and GameState.negative_dive_available and not GameState.is_endless():
-		var descent: Area2D = FloorExitScene.instantiate()
-		descent.force_descend = true
-		descent.position = _cell_to_world(floor_data.secondary_cell)
-		generated_root.add_child(descent)
 
 # Le dernier coffre de l'etage est scelle : il faut gagner des combats sur l'etage pour l'ouvrir.
 func _spawn_chests(floor_data) -> void:
@@ -362,11 +353,8 @@ func _mark_used(decor: DreamDecor) -> void:
 	GameState.current_floor()["used_decor"].append(decor.decor_id)
 
 func _setup_ambience(floor_data) -> void:
-	# Chaque nuit a son theme ; en sommeil profond, il est etouffe. Les profondeurs ont le leur.
-	if GameState.floor_index < 0:
-		Sound.music("profond")
-	else:
-		Sound.music("nuit_" + night, floor_data.family == FloorGenerator.Family.PROFOND)
+	# Chaque nuit a son theme ; en sommeil profond, il est etouffe.
+	Sound.music("nuit_" + night, floor_data.family == FloorGenerator.Family.PROFOND)
 	var ambient := CanvasModulate.new()
 	ambient.color = DreamTheme.ambient_color(floor_data.family, floor_data.intensity, night)
 	add_child(ambient)

@@ -20,6 +20,8 @@ class FloorData:
 	var floor_cells: Dictionary = {}
 	var spawn_cell: Vector2i = Vector2i.ZERO
 	var exit_cell: Vector2i = Vector2i.ZERO
+	# Ancienne place du portail des profondeurs (retirees) : laissee libre, elle garde aux etages
+	# la meme disposition qu'avant pour une meme graine.
 	var secondary_cell: Vector2i = Vector2i.ZERO
 	var chest_cells: Array = []
 	# PNJ : une salle libre (NONE si l'etage n'en a plus) ; quest_cell = case la plus eloignee du PNJ.

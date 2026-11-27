@@ -26,7 +26,7 @@ func _on_ready() -> void:
 func _physics_process(delta: float) -> void:
 	super(delta)
 	if state == State.COOLDOWN and player:  # rampe vers le joueur entre deux attaques
-		velocity = (player.global_position - global_position).normalized() * chase_speed
+		velocity = (player.global_position - global_position).normalized() * chase_speed * drowsy_speed
 		move_and_slide()
 
 func _on_attack_begin() -> void:

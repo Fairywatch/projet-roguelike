@@ -55,3 +55,6 @@ func _draw() -> void:
 	if state != State.DEAD:
 		for orb in _orbs():
 			draw_circle(orb, ORB_RADIUS, ORB_COLOR)
+		var p := Hazards.player()
+		if p and state == State.CHASE and global_position.distance_to(p.global_position) < PULL_RANGE:
+			Fx.draw_suction(self, Vector2.ZERO, to_local(p.global_position), ORB_COLOR.lightened(0.55), 1.0, 1.1 * spin_dir)

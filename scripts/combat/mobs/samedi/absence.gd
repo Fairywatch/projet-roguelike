@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	super(delta)
 	if state == State.COOLDOWN and player:  # rode autour du joueur entre deux attaques
-		velocity = (player.global_position - global_position).orthogonal().normalized() * chase_speed
+		velocity = (player.global_position - global_position).orthogonal().normalized() * chase_speed * drowsy_speed
 		move_and_slide()
 		global_position = Hazards.clamp_to_arena(global_position)
 

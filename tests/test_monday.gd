@@ -88,6 +88,11 @@ func _initialize() -> void:
 	await physics_frame
 	await physics_frame
 	assert(arena.player.external_velocity != Vector2.ZERO or arena.player.velocity.dot(yawner.global_position - arena.player.global_position) > 0.0)
+	# L'aspiration monte en douceur (pas d'un coup), puis se voit : le reveur penche vers elle.
+	var first_pull: float = arena.player.pull.length()
+	for i in 20:
+		await physics_frame
+	assert(first_pull < arena.player.pull.length() and arena.player.pull.dot(yawner.global_position - arena.player.global_position) > 0.0)
 	yawner.queue_free()
 
 	# Porte des Voix : phase 2 sous 66 % de PV, invulnerable hors des grincements.
@@ -118,7 +123,7 @@ func _initialize() -> void:
 	# Dernier portail du lundi : la Porte des Voix.
 	gs.new_run(0)
 	gs.floor_index = gs.floor_count() - 1
-	gs.start_guardian_fight(false)
+	gs.start_guardian_fight()
 	change_scene_to_file("res://scenes/combat/CombatArena.tscn")
 	for i in 10:
 		await process_frame

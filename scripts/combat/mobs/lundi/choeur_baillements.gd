@@ -61,3 +61,8 @@ func _draw() -> void:
 	if state == State.TELEGRAPH or state == State.ATTACK:
 		for head in active:
 			draw_circle(MOUTHS[head], 22.0, Color(1, 0.85, 0.3, 0.25 if state == State.TELEGRAPH else 0.45))
+	var p := Hazards.player()
+	if state == State.ATTACK and p:  # l'air file vers chaque bouche qui aspire
+		for head in active:
+			if (global_position + MOUTHS[head]).distance_to(p.global_position) < PULL_RANGE:
+				Fx.draw_suction(self, MOUTHS[head], to_local(p.global_position), YAWN_COLOR)

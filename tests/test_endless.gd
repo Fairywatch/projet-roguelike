@@ -81,7 +81,7 @@ func _initialize() -> void:
 	assert(is_equal_approx(levels[1] - levels[0], gs.DIFFICULTY_PER_FLOOR))
 	assert(is_equal_approx(levels[3] - levels[2], gs.DIFFICULTY_PER_FLOOR))  # 2 etages a mi-pente
 
-	# La carte : lieu de la nuit tiree, record dans le HUD, pas de plongee vers les profondeurs.
+	# La carte : lieu de la nuit tiree, record dans le HUD, un seul portail.
 	gs.floor_index = 0
 	gs.return_position = Vector2.ZERO
 	var map = await _open(gs.return_map_path)
@@ -89,14 +89,13 @@ func _initialize() -> void:
 	assert(map.place_text(0).contains("Tour sans fin") and not map.place_text(0).contains("/"))
 	var portals := 0
 	for node in map.get_node("Generated").get_children():
-		if node.get("force_descend") != null:
+		if node.scene_file_path.ends_with("FloorExit.tscn"):
 			portals += 1
-			assert(not node.force_descend)
 	assert(portals == 1)
 
 	# Gardien de l'etage 8 : le boss final d'une des nuits.
 	gs.floor_index = 8
-	gs.start_guardian_fight(false)
+	gs.start_guardian_fight()
 	var arena = await _open("res://scenes/combat/CombatArena.tscn")
 	var bosses: Array = get_nodes_in_group("mobs").filter(func(m): return m.is_boss)
 	var finals: Array = Bestiary.NIGHTS.values().map(func(n): return Bestiary.MOBS_DIR + n["final"] + ".gd")

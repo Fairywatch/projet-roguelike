@@ -22,9 +22,10 @@ func _initialize() -> void:
 
 	# Chaque legendaire ne tombe qu'une fois par nuit ; ensuite le butin redescend d'un cran.
 	gs.floor_index = gs.floor_count() - 1
-	var legendaries := Items.PASSIVES.filter(func(item): return item["rarity"] == Items.LEGENDAIRE).map(func(item): return item["id"])
+	# (actifs compris : le Mouchoir usage est legendaire ; 3000 tirages, ils sont rares)
+	var legendaries := (Items.PASSIVES + Items.ACTIVES).filter(func(item): return item["rarity"] == Items.LEGENDAIRE).map(func(item): return item["id"])
 	var seen := {}
-	for i in 400:
+	for i in 3000:
 		var id: String = gs.roll_item_id(1.0)
 		if id in legendaries:
 			assert(not seen.has(id))

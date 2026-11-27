@@ -91,7 +91,7 @@ func _initialize() -> void:
 	await create_timer(0.5).timeout
 	gs.floor_index = 2
 	gs.return_position = Vector2.ZERO
-	gs.start_guardian_fight(false)
+	gs.start_guardian_fight()
 	change_scene_to_file("res://scenes/combat/CombatArena.tscn")
 	for i in 10:
 		await process_frame

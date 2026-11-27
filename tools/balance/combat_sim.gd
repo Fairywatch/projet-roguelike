@@ -74,7 +74,6 @@ func fight(night: int, floor_index: int, kind: String, nightmare: bool, kit: Str
 	var floor_data: Dictionary = gs.get_or_create_floor_data(floor_index)
 	floor_data["family"] = family
 	gs.guardian_fight = kind != "creatures"
-	gs.guardian_exit_down = false
 	if kit == "loot":
 		give_loot(floor_index)
 	var started := Time.get_ticks_msec()
@@ -183,7 +182,7 @@ class Bot extends Node:
 				best_cost = cost
 				best_dir = dir
 				best_danger = danger
-		var dash_reach: float = 600.0 * player.dash_duration
+		var dash_reach: float = PlayerStats.DASH_SPEED * player.dash_duration
 		var can_dash: bool = player.dash_cooldown_timer <= 0.0 and not player.dashing
 		# Danger inevitable a pied : on dashe (invincible) vers l'endroit le plus sur.
 		if best_danger >= 10.0 and can_dash:

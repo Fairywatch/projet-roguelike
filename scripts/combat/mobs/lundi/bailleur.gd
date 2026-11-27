@@ -7,6 +7,7 @@ extends BaseMob
 const PULL_RANGE := 240.0
 const PULL_SPEED := 140.0
 const BITE_RANGE := 36.0
+const SUCTION_COLOR := Color(0.86, 0.86, 1.0)
 
 func _texture_path() -> String:
 	return "res://assets/sprites/mobs/lundi/bailleur.png"
@@ -35,3 +36,10 @@ func _physics_process(delta: float) -> void:
 		p.add_external_velocity(to_mouth.normalized() * PULL_SPEED * (1.35 if nightmare else 1.0))
 	if to_mouth.length() < BITE_RANGE:
 		p.take_damage()
+
+# L'air file vers sa bouche pendant qu'il aspire.
+func _draw() -> void:
+	super()
+	var p := Hazards.player()
+	if state == State.ATTACK and not alt and p and global_position.distance_to(p.global_position) < PULL_RANGE:
+		Fx.draw_suction(self, Vector2.ZERO, to_local(p.global_position), SUCTION_COLOR)

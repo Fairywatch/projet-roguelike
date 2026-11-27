@@ -6,13 +6,16 @@ extends RefCounted
 # Soi, qui copie le joueur, lisent tous les memes chiffres.
 
 const SPEED := 200.0
-const DASH_SPEED := 600.0
-const DASH_DURATION := 0.18
+# Dash : ~80 px en 0,16 s (il en faisait 108 : trop de marge). DASH_SPEED est sa vitesse moyenne ;
+# il part bien plus vite et ralentit jusqu'a la course (PlayerCombat.dash_velocity).
+const DASH_SPEED := 500.0
+const DASH_DURATION := 0.16
 const DASH_COOLDOWN := 0.6
 const ATTACK_COOLDOWN := 0.35
 const ATTACK_REACH := 30.0
 const HURT_INVINCIBILITY := 0.8
-# Rafale de plumes (attaque speciale) : 3 plumes en eventail, toutes les 3 s.
+# Rafale de plumes (attaque speciale) : 3 plumes en eventail, toutes les 3 s, qui endorment
+# (ralentissent fortement) les ennemis touches pendant 2 s.
 const FEATHERS := 3
 const SPECIAL_COOLDOWN := 3.0
 # Ensemble : Plumier + Plume de paon = Tempete de plumes (la rafale part dans toutes les directions).
@@ -128,7 +131,7 @@ static func lines() -> Array:
 		["Portée", "%d" % roundi(reach() * style_reach())],
 		["Vitesse", _percent(move_speed() / SPEED - 1.0, true)],
 		["Dash", "recharge %.2f s" % dash_cooldown()],
-		["Rafale", "%d plumes, recharge %.1f s" % [feathers(), special_cooldown()]],
+		["Rafale", "%d plumes qui endorment, recharge %.1f s" % [feathers(), special_cooldown()]],
 	]
 	if style() != "":
 		out.insert(1, ["Style", STYLES[style()]["name"]])

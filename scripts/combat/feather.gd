@@ -2,14 +2,16 @@ class_name Feather
 extends Area2D
 
 # Plume de la Rafale (attaque speciale du joueur) : file tout droit, touche le premier ennemi
-# (ou les traverse tous avec la Plume de paon) et se brise sur les murs. Un ennemi n'est touche
-# qu'une fois par rafale, meme si plusieurs plumes l'atteignent : la rafale sert a toucher loin
-# ou plusieurs ennemis, pas a doubler les degats au corps a corps.
+# (ou les traverse tous avec la Plume de paon) et se brise sur les murs. Une plume endort : l'ennemi
+# touche se traine et attaque moins souvent pendant DROWSE_TIME (BaseMob.drowse ; moitie moins
+# chez les boss). Un ennemi n'est touche qu'une fois par rafale, meme si plusieurs plumes
+# l'atteignent : la rafale sert a calmer de loin un ou plusieurs ennemis, pas a doubler les degats.
 
 const SPEED := 430.0
 const RANGE := 270.0
 const COLOR := Color(0.95, 0.92, 1)
 const QUILL := Color(0.62, 0.52, 0.95)
+const DROWSE_TIME := 2.0
 
 var direction := Vector2.RIGHT
 var damage := 1
@@ -43,6 +45,8 @@ func _on_area_entered(area: Area2D) -> void:
 		return
 	volley[id] = true
 	area.register_hit(damage)
+	if is_instance_valid(target):
+		target.drowse(DROWSE_TIME)
 	Sound.play("hit", -6.0)
 	if not pierce:
 		_vanish()

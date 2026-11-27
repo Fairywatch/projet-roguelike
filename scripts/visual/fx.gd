@@ -102,3 +102,26 @@ static func draw_shadow(canvas: CanvasItem, y: float, width: float) -> void:
 	canvas.draw_set_transform(Vector2(0, y), 0.0, Vector2(1.0, 0.35))
 	canvas.draw_circle(Vector2.ZERO, width / 2.0, Color(0, 0, 0, 0.35))
 	canvas.draw_set_transform(Vector2.ZERO)
+
+# Aspiration (Bailleur, Choeur des Baillements, Spirale, Porte des Voix) : des trainees d'air qui
+# partent du joueur et filent vers la bouche en se resserrant, a dessiner dans le _draw() du mob
+# (coordonnees locales). strength (0..1) regle leur opacite ; swirl les enroule (tourbillon).
+static func draw_suction(canvas: CanvasItem, mouth: Vector2, target: Vector2, color: Color, strength: float = 1.0, swirl: float = 0.0) -> void:
+	var span := target - mouth
+	if span.length() < 8.0:
+		return
+	var side := span.orthogonal().normalized()
+	var time := Time.get_ticks_msec() / 1000.0
+	for i in 9:
+		var t := fposmod(time * 1.7 + i * 0.381, 1.0)  # 0 : pres du joueur, 1 : dans la bouche
+		var lane := (fposmod(i * 0.618, 1.0) * 2.0 - 1.0) * 38.0 * (1.0 - t)
+		var head := mouth + span * (1.0 - t) + side * lane
+		var tail := mouth + span * (1.0 - t + 0.09) + side * lane * 1.1
+		if swirl != 0.0:
+			head = mouth + (head - mouth).rotated(swirl * (1.0 - t))
+			tail = mouth + (tail - mouth).rotated(swirl * (1.0 - t + 0.09))
+		head = (head / 2.0).round() * 2.0  # sur la grille des pixels d'art
+		tail = (tail / 2.0).round() * 2.0
+		var a := sin(t * PI) * strength
+		canvas.draw_line(tail, head, Color(0.08, 0.05, 0.14, a * 0.35), 4.0)
+		canvas.draw_line(tail, head, Color(color, a * 0.85), 2.0)

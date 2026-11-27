@@ -16,7 +16,6 @@ const DEATH_SETBACK_FLOORS := 2  # les nuits font 6 a 12 etages
 const DEATH_KEPT_ITEMS := 2
 # Fuir un combat ordinaire coute des pieces, et les PV perdus le restent. On ne fuit pas un gardien.
 const FLEE_COST := 3
-const MIN_FLOOR_INDEX := -10
 # Un portail sur trois est garde par un boss (et toujours le dernier) ; les autres par une meute
 # menee par une elite. Un boss a chaque etage n'etait plus un evenement.
 const GUARDIAN_EVERY := 3
@@ -29,8 +28,12 @@ const SEALED_CHEST_LOOT_BONUS := 0.25
 # Recompense de quete (on y passe du temps) : deux passifs au choix, au moins rares, jamais
 # maudits ni mysteres, si possible pas deja possedes ; legendaire plus probable qu'ailleurs.
 const QUEST_CHOICES := 2
-const QUEST_LEGENDARY_BASE := 0.15
-const QUEST_LEGENDARY_PER_QUALITY := 0.3
+const QUEST_LEGENDARY_BASE := 0.05
+const QUEST_LEGENDARY_PER_QUALITY := 0.1
+# Poids des legendaires dans un tirage de rarete (voir roll_rarity) : divises par trois, ils
+# tombaient trop souvent (~16 % du butin en fin de nuit).
+const LEGENDARY_WEIGHT_BASE := 0.007
+const LEGENDARY_WEIGHT_PER_QUALITY := 0.117
 const PROFOND_DIFFICULTY_BONUS := 0.15
 # Meta-progression (GDD section 7) : pieces gagnees pendant les nuits, gardees a la mort.
 const COINS_PER_WIN := 1
@@ -70,9 +73,9 @@ const CUTSCENE_PATH := "res://scenes/story/Cutscene.tscn"
 const SAVE_VERSION := 1
 # Etat de la partie sauvegarde entre deux sessions (voir save_run / load_run).
 const SAVED_FIELDS := [
-	"floor_index", "floor_data_by_index", "negative_dive_available", "return_position",
+	"floor_index", "floor_data_by_index", "return_position",
 	"run_started", "passive_items", "active_item_id", "active_charges", "hp_lost",
-	"pending_ground_item", "tower_index", "speedrun", "time_left", "run_time", "in_combat",
+	"tower_index", "speedrun", "time_left", "run_time", "in_combat",
 	"boss_history", "nightmare_mode", "curses", "legendaries_seen", "run_stats",
 ]
 const META_FIELDS := ["coins", "unlocked_towers", "completed_towers", "start_bag", "shop_offers", "best_times", "intro_seen", "wanderer_hint_seen",
@@ -101,13 +104,11 @@ var run_time: float = 0.0
 var floor_index: int = 0
 var floor_data_by_index: Dictionary = {}
 var guardian_fight: bool = false
-var guardian_exit_down: bool = false
 # Rencontre en cours sur la carte (cauchemar errant touche) : la creature qui mene le combat, et
 # s'il a ete pris par surprise (embuscade : les ennemis commencent etourdis). Non sauvegardes.
 var encounter_lead: String = ""
 var wanderer_hint_seen := false  # explication des cauchemars errants, une fois par sauvegarde
 var ambush: bool = false
-var negative_dive_available: bool = true
 var pending_message: String = ""
 # Partie en cours : le menu propose alors "Continuer". Faux apres la fin d'une nuit.
 var run_started: bool = false
@@ -127,8 +128,6 @@ var legendaries_seen: Array = []
 # Mode de la nuit, choisi a l'entree de la tour : Normal (moins d'ennemis par combat, certains
 # ennemis plus lents a tirer) ou Cauchemar (la difficulte d'origine).
 var nightmare_mode := false
-# Objet a deposer au sol a l'arrivee sur la carte (butin des profondeurs).
-var pending_ground_item: String = ""
 
 # Meta-progression, sauvegardee a part (meta_path) : elle survit a la mort et aux nouvelles nuits.
 var coins: int = 0
@@ -285,6 +284,7 @@ func save_meta() -> void:
 func load_run() -> void:
 	_load_fields(save_path, SAVED_FIELDS)
 	_recompute_mods()
+	_leave_old_depths()
 	if in_combat:
 		apply_combat_death()
 		menu_message = "Tu as fui un combat... le rêve te rattrape. " + menu_message
@@ -298,15 +298,23 @@ func start_combat() -> void:
 func end_combat() -> void:
 	in_combat = false
 
-# Mort en combat : recul classique, ou perte du passage vers les profondeurs.
+# Les profondeurs (etages negatifs, sous un portail rouge a l'etage 0) ont ete retirees : elles
+# rendaient trop fort pour le reste de la nuit. Une partie sauvegardee la-dessous reprend a l'etage 0.
+func _leave_old_depths() -> void:
+	for key in floor_data_by_index.keys():
+		if key < 0:
+			floor_data_by_index.erase(key)
+	if floor_index < 0:
+		floor_index = 0
+		return_position = Vector2.ZERO
+
+# Mort en combat : recul classique, ou fin de partie dans la tour sans fin.
 func apply_combat_death() -> void:
 	note("deaths")
 	in_combat = false
 	guardian_fight = false
 	if is_endless():
 		end_endless_run()
-	elif floor_index < 0:
-		apply_negative_death()
 	else:
 		apply_death_setback()
 
@@ -368,14 +376,14 @@ func _nightmare_chance(index: int) -> float:
 		return minf(ENDLESS_NIGHTMARE_MAX, tower()["nightmare_chance"] + index * ENDLESS_NIGHTMARE_PER_FLOOR)
 	return tower()["nightmare_chance"]
 
-# Palier (numero d'etage, profondeur comprise pour les etages negatifs) + surcouche de type.
+# Palier (numero d'etage) + surcouche de type.
 func difficulty() -> float:
 	var family: int = current_floor()["family"]
 	var bonus := PROFOND_DIFFICULTY_BONUS if family == FloorGenerator.Family.PROFOND else 0.0
 	if is_endless():  # pas de bonus de semaine : la tour a sa propre pente
 		var steps := mini(floor_index, ENDLESS_LATE_FLOOR) + maxi(0, floor_index - ENDLESS_LATE_FLOOR) * 0.5
 		return 1.0 + steps * DIFFICULTY_PER_FLOOR + bonus + tower()["difficulty"]
-	return 1.0 + abs(floor_index) * DIFFICULTY_PER_FLOOR + bonus + tower()["difficulty"] + (week - 1) * WEEK_DIFFICULTY
+	return 1.0 + floor_index * DIFFICULTY_PER_FLOOR + bonus + tower()["difficulty"] + (week - 1) * WEEK_DIFFICULTY
 
 func tower_reward() -> int:
 	return roundi(tower()["reward"] * (1.0 + (week - 1) * WEEK_REWARD))
@@ -456,11 +464,11 @@ func is_last_floor() -> bool:
 func night_progress() -> float:
 	return clampf(size_ratio(), 0.0, 1.0)
 
-# Taille de l'etage : comme night_progress, mais depasse 1 dans les profondeurs (etages plus grands).
+# Taille de l'etage, de 0 (petit) a 1 (grand) : suit l'avancee dans la nuit.
 func size_ratio() -> float:
 	if is_endless():
 		return minf(1.0, floor_index / float(ENDLESS_RAMP_FLOORS))
-	return absf(floor_index) / maxf(1.0, floor_count() - 1.0)
+	return floor_index / maxf(1.0, floor_count() - 1.0)
 
 # Tour sans fin : le portail est garde par le boss final d'une nuit tous les ENDLESS_FINAL_EVERY etages.
 func endless_final_guardian(index: int = floor_index) -> bool:
@@ -470,8 +478,6 @@ func endless_final_guardian(index: int = floor_index) -> bool:
 func floor_has_boss(index: int = floor_index) -> bool:
 	if is_endless():
 		return (index + 1) % GUARDIAN_EVERY == 0
-	if index < 0:
-		return index == MIN_FLOOR_INDEX or -index % GUARDIAN_EVERY == 0
 	return index == floor_count() - 1 or (index + 1) % GUARDIAN_EVERY == 0
 
 func _process(delta: float) -> void:
@@ -501,11 +507,9 @@ func new_run(index: int = tower_index, speedrun_mode: bool = false, nightmare: b
 	run_time = 0.0
 	floor_data_by_index.clear()
 	floor_index = 0
-	negative_dive_available = true
 	guardian_fight = false
 	return_position = Vector2.ZERO
 	pending_message = ""
-	pending_ground_item = ""
 	reset_run_items()
 	boss_history.clear()
 	legendaries_seen.clear()
@@ -537,7 +541,6 @@ static func format_time(seconds: float) -> String:
 func _end_run() -> void:
 	floor_data_by_index.clear()
 	floor_index = 0
-	negative_dive_available = true
 	guardian_fight = false
 	return_position = Vector2.ZERO
 	reset_run_items()
@@ -571,29 +574,18 @@ func complete_tower() -> void:
 		menu_message += "\nLa semaine est finie... et une autre commence. Semaine %d : des nuits plus dures, de plus belles récompenses." % week
 
 # Chaque portail est garde par un boss : on ne change d'etage qu'apres l'avoir vaincu.
-func start_guardian_fight(going_down: bool) -> void:
+func start_guardian_fight() -> void:
 	guardian_fight = true
-	guardian_exit_down = going_down
 
 func take_guardian_exit() -> void:
 	guardian_fight = false
-	if guardian_exit_down:
-		if floor_index == MIN_FLOOR_INDEX:
-			complete_negative_run()
-		else:
-			descend_floor()
-	elif is_last_floor():
+	if is_last_floor():
 		complete_tower()
 	else:
 		advance_floor()
 
 func advance_floor() -> void:
 	floor_index += 1
-	return_position = Vector2.ZERO
-	_tick_curses()
-
-func descend_floor() -> void:
-	floor_index = max(MIN_FLOOR_INDEX, floor_index - 1)
 	return_position = Vector2.ZERO
 	_tick_curses()
 
@@ -615,15 +607,6 @@ func apply_death_setback() -> void:
 	menu_message = "Tu te réveilles en sursaut... Tu reprendras à l'étage %d, %s." % [floor_index, kept]
 	shop_offers.clear()
 
-func apply_negative_death() -> void:
-	for key in floor_data_by_index.keys():
-		if key < 0:
-			floor_data_by_index.erase(key)
-	floor_index = 0
-	negative_dive_available = false
-	return_position = Vector2.ZERO
-	menu_message = "Tu t'es perdu dans les profondeurs... le passage s'est refermé pour de bon. Il te reste %s." % lose_items_on_death().trim_prefix("avec ")
-
 # Mort dans la tour sans fin : la partie s'arrete, avec des pieces selon l'etage atteint.
 func end_endless_run() -> void:
 	var reached := floor_index
@@ -640,17 +623,6 @@ func end_endless_run() -> void:
 	menu_message += "\n" + summary
 	save_run()
 
-func complete_negative_run() -> void:
-	for key in floor_data_by_index.keys():
-		if key < 0:
-			floor_data_by_index.erase(key)
-	floor_index = 0
-	return_position = Vector2.ZERO
-	pending_ground_item = Items.PASSIVES.filter(func(item): return item["id"] not in legendaries_seen).pick_random()["id"]
-	_note_legendary(pending_ground_item)
-	var bonus_name: String = Items.find_passive(pending_ground_item)["name"]
-	pending_message = "Tu remontes des profondeurs avec un lourd butin : %s !" % bonus_name
-
 # Qualite du butin (GDD : double progression). Monte avec l'etage atteint dans la tour et avec
 # les combats gagnes sur l'etage ; bonus selon la source (boss, coffre scelle, quete).
 func loot_quality(bonus: float = 0.0) -> float:
@@ -658,9 +630,9 @@ func loot_quality(bonus: float = 0.0) -> float:
 	var in_floor := minf(current_floor()["wins"], LOOT_WINS_CAP) / float(LOOT_WINS_CAP)
 	return in_tower * 0.6 + in_floor * 0.25 + bonus
 
-# Poids commun / rare / legendaire : qualite 0 -> ~82/16/2 %, qualite 1 -> ~42/42/16 %.
+# Poids commun / rare / legendaire : qualite 0 -> ~83/17/0,6 %, qualite 1 -> ~47/47/6 %.
 func roll_rarity(quality: float) -> int:
-	var weights: Array[float] = [1.0, 0.2 + quality * 0.8, 0.02 + quality * 0.35]
+	var weights: Array[float] = [1.0, 0.2 + quality * 0.8, LEGENDARY_WEIGHT_BASE + quality * LEGENDARY_WEIGHT_PER_QUALITY]
 	var pick: float = randf() * (weights[0] + weights[1] + weights[2])
 	for rarity in weights.size():
 		pick -= weights[rarity]
@@ -692,21 +664,25 @@ func roll_drop(quality_bonus: float = 0.0) -> Dictionary:
 		return {"id": Items.CURSES.pick_random()["id"], "hidden": true}
 	return {"id": roll_item_id(quality_bonus + MYSTERY_QUALITY_BONUS), "hidden": true}
 
-# Deux passifs differents (voir QUEST_CHOICES) ; [] sous "Poches trouees".
+# Deux passifs differents (voir QUEST_CHOICES), toujours de la meme rarete : le choix se fait sur
+# l'effet, pas sur la rarete. [] sous "Poches trouees".
 func roll_quest_rewards() -> Array:
 	if mod("no_loot") > 0.0:
 		return []
 	var legendary_chance := QUEST_LEGENDARY_BASE + loot_quality() * QUEST_LEGENDARY_PER_QUALITY
-	var picks := []
-	for i in QUEST_CHOICES:
-		var rarity := Items.LEGENDAIRE if randf() < legendary_chance else Items.RARE
-		var pool: Array = []
-		while pool.is_empty() and rarity >= Items.RARE:  # legendaires epuises : un rare
-			pool = Items.PASSIVES.filter(func(item): return item["rarity"] == rarity and item["id"] not in legendaries_seen and item["id"] not in picks)
-			rarity -= 1
-		var fresh := pool.filter(func(item): return item["id"] not in passive_items)
-		var id: String = (fresh if not fresh.is_empty() else pool).pick_random()["id"]
-		picks.append(id)
+	var rarity := Items.LEGENDAIRE if randf() < legendary_chance else Items.RARE
+	var pool: Array = []
+	while rarity >= Items.RARE:  # pas assez de legendaires encore a tomber : deux rares
+		pool = Items.PASSIVES.filter(func(item): return item["rarity"] == rarity and item["id"] not in legendaries_seen)
+		if pool.size() >= QUEST_CHOICES:
+			break
+		rarity -= 1
+	pool.shuffle()
+	# Ceux qu'on n'a pas encore passent devant.
+	var fresh := pool.filter(func(item): return item["id"] not in passive_items)
+	var owned := pool.filter(func(item): return item["id"] in passive_items)
+	var picks: Array = (fresh + owned).slice(0, QUEST_CHOICES).map(func(item): return item["id"])
+	for id in picks:
 		_note_legendary(id)
 	return picks
 

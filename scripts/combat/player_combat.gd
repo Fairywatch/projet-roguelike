@@ -54,6 +54,11 @@ const DASH_BUFFER := 0.12
 const SHAKE_DECAY := 1.6
 const SHAKE_OFFSET := Vector2(9, 6)
 const DASH_GHOST_EVERY := 0.03
+# Aspiration des ennemis : la force monte et retombe en ~0,3 s au lieu de s'allumer d'un coup, et
+# se voit (le reveur penche vers elle, de la poussiere a ses pieds, des traits de vent).
+const PULL_EASE := 7.0
+const PULL_VISIBLE := 40.0   # px/s : en dessous, pas d'animation
+const PULL_LEAN := 0.2       # inclinaison maximale (radians)
 const SPRITE_SCALE := Vector2(2, 2)  # taille du sprite dans la scene : reference des etirements
 
 const DashTrailScene := preload("res://scenes/combat/DashTrail.tscn")
@@ -69,6 +74,7 @@ var invincible := false
 var dashing := false
 var dead := false
 var dash_timer := 0.0
+var dash_dir := Vector2.DOWN  # fixee au depart : le dash file droit, le stick ne le courbe plus
 var dash_cooldown_timer := 0.0
 var attack_cooldown_timer := 0.0
 var dash_trail_timer := 0.0
@@ -92,6 +98,8 @@ var ring_radius := REVEIL_RADIUS
 var speed_boost_timer := 0.0
 # Effets des ennemis : attraction (baillements...) remise a zero chaque frame, et ralentissement.
 var external_velocity := Vector2.ZERO
+var pull := Vector2.ZERO  # force subie, lissee (voir PULL_EASE)
+var pull_dust_timer := 0.0
 var slow_timer := 0.0
 var slow_factor := 1.0
 var move_velocity := Vector2.ZERO  # deplacement voulu, lisse (hors dash et forces externes)
@@ -194,6 +202,7 @@ func _process(delta: float) -> void:
 		sprite.position.y = round(-abs(sin(bob_time * 12.0)) * 2.0)
 	else:
 		sprite.position.y = 0.0
+	_animate_pull(delta)
 	if not dashing and not dead:
 		# Clignote pendant l'invincibilite qui suit un coup.
 		sprite.visible = hurt_timer <= 0.0 or int(hurt_timer * 20.0) % 2 == 0
@@ -212,15 +221,40 @@ func _update_camera(delta: float) -> void:
 	var amount := trauma * trauma
 	camera.offset = kick + Vector2(SHAKE_OFFSET.x * amount * sin(shake_time * 1.7), SHAKE_OFFSET.y * amount * sin(shake_time * 2.3))
 
+# Aspire : il penche vers la force, ses pieds frottent le sol (poussiere).
+func _animate_pull(delta: float) -> void:
+	var pulled := pull.length() > PULL_VISIBLE and not dashing and not dead
+	var lean := clampf(pull.x / 600.0, -PULL_LEAN, PULL_LEAN) if pulled else 0.0
+	sprite.rotation = lerpf(sprite.rotation, lean, 1.0 - exp(-12.0 * delta))
+	pull_dust_timer -= delta
+	if pulled and pull_dust_timer <= 0.0:
+		pull_dust_timer = 0.09
+		Fx.puff(get_parent(), global_position + Vector2(randf_range(-8, 8), PlayerFrames.SHADOW_Y), Color(0.85, 0.82, 0.95, 0.7), 2)
+
 func add_trauma(amount: float) -> void:
 	trauma = clampf(trauma + amount, 0.0, 1.0)
 	Controls.rumble(amount)
 
 func _draw() -> void:
 	Fx.draw_shadow(self, PlayerFrames.SHADOW_Y, 26.0)
+	if pull.length() > PULL_VISIBLE and not dashing:
+		_draw_wind()
 	if slash_timer > 0.0:
 		_draw_slash()
 		_draw_combo()
+
+# Traits de vent qui le depassent dans le sens de l'aspiration (plus nets quand elle est forte).
+func _draw_wind() -> void:
+	var dir := pull.normalized()
+	var side := dir.orthogonal()
+	var strength := clampf(pull.length() / 140.0, 0.0, 1.0)
+	var time := Time.get_ticks_msec() / 1000.0
+	for i in 4:
+		var t := fposmod(time * 2.4 + i * 0.29, 1.0)
+		var at := dir * (-34.0 + 68.0 * t) + side * (i - 1.5) * 11.0 + Vector2(0, -6)
+		var from := (at / 2.0).round() * 2.0
+		var to := ((at + dir * 12.0) / 2.0).round() * 2.0
+		draw_line(from, to, Color(0.9, 0.9, 1.0, sin(t * PI) * strength * 0.75), 2.0)
 
 # Le coup balaie son arc (vite au debut, puis il ralentit) et laisse une trainee qui s'eteint.
 func _draw_slash() -> void:
@@ -337,9 +371,9 @@ func _physics_process(delta: float) -> void:
 			since_dash = 0.0
 			invincible = hurt_timer > 0.0
 			modulate.a = 1.0
-			move_velocity = facing * move_speed  # on sort du dash en courant, sans a-coup
+			move_velocity = dash_dir * dash_exit_speed()  # on sort du dash en courant, sans a-coup
 			_squash(Vector2(0.85, 1.15), 0.16)  # il se pose
-		velocity = facing * DASH_SPEED
+		velocity = dash_velocity()
 	else:
 		if (Input.is_action_pressed("dash") or dash_buffer > 0.0) and dash_cooldown_timer <= 0.0:
 			dash_buffer = 0.0
@@ -349,12 +383,24 @@ func _physics_process(delta: float) -> void:
 		velocity = move_velocity
 		if slow_timer > 0.0:
 			velocity *= slow_factor
-		velocity += external_velocity  # le dash permet d'echapper a une attraction
+		velocity += pull  # le dash permet d'echapper a une attraction
+	pull = pull.lerp(external_velocity, 1.0 - exp(-PULL_EASE * delta))
 	external_velocity = Vector2.ZERO
 	slow_timer = maxf(0.0, slow_timer - delta)
 	sprite.self_modulate = Color(0.7, 0.75, 1.0) if slow_timer > 0.0 else Color.WHITE
 
 	move_and_slide()
+
+# Vitesse du dash : un depart tres vif qui retombe (courbe en carre) jusqu'a la course, pour une
+# distance de DASH_SPEED x duree. Plus de vitesse plate suivie d'un arret sec.
+func dash_velocity() -> Vector2:
+	var t := clampf(1.0 - dash_timer / dash_duration, 0.0, 1.0)
+	var end := dash_exit_speed()
+	var peak := end + 3.0 * (DASH_SPEED - end)  # moyenne de la courbe = DASH_SPEED
+	return dash_dir * (end + (peak - end) * (1.0 - t) * (1.0 - t))
+
+func dash_exit_speed() -> float:
+	return minf(move_speed, DASH_SPEED * 0.5)
 
 func add_external_velocity(v: Vector2) -> void:
 	external_velocity += v
@@ -385,6 +431,8 @@ func _start_dash() -> void:
 	Sound.play("dash")
 	dashing = true
 	invincible = true
+	var stick := Controls.move_vector()
+	dash_dir = stick.normalized() if stick.length() > 0.1 else facing
 	dash_timer = dash_duration
 	dash_cooldown_timer = dash_cooldown_effective
 	dash_trail_timer = 0.0
@@ -401,7 +449,7 @@ func _dash_hit() -> void:
 		if hurtbox == null or dash_hit_ids.has(mob.get_instance_id()):
 			continue
 		dash_hit_ids[mob.get_instance_id()] = true
-		apply_hit(hurtbox, attack_damage, false, facing)
+		apply_hit(hurtbox, attack_damage, false, dash_dir)
 		dash_cooldown_timer = minf(dash_cooldown_timer, dash_cooldown_effective * DASH_HIT_REFUND)
 
 # Etirement / ecrasement du sprite (visuel seulement), qui revient a sa taille en rebondissant.

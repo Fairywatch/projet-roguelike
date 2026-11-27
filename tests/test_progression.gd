@@ -93,6 +93,28 @@ func _initialize() -> void:
 	for i in 30:
 		await physics_frame
 	assert(dummy.hp == 50 - player.attack_damage)
+	# Les plumes endorment : il se traine et souffle plus longtemps, puis se reveille.
+	assert(dummy.drowsy_timer > 0.0 and dummy.drowsy_speed < 1.0 and dummy.drowsy_cooldown > 1.0)
+	dummy.drowsy_timer = 0.01
+	await create_timer(0.1).timeout
+	assert(dummy.drowsy_timer <= 0.0 and dummy.drowsy_speed == 1.0 and dummy.drowsy_cooldown == 1.0)
+
+	# Dash : tout droit dans la direction du depart (tourner pendant le dash ne le courbe plus),
+	# environ 80 px, tres vif au depart puis ralenti jusqu'a la course.
+	player.global_position = Vector2(450, 300)
+	player.dash_cooldown_timer = 0.0
+	player.facing = Vector2.UP
+	var dash_start: Vector2 = player.global_position
+	player._start_dash()
+	assert(player.dash_velocity().length() > player.DASH_SPEED * 1.5)
+	player.facing = Vector2.RIGHT
+	var dash_frames := 0
+	while player.dashing and dash_frames < 60:
+		await physics_frame
+		dash_frames += 1
+	var moved: Vector2 = player.global_position - dash_start
+	assert(absf(moved.x) < 2.0 and moved.y < -60.0 and moved.y > -100.0)
+	assert(player.move_velocity.length() <= player.move_speed + 0.1)
 
 	# Fuite : deux appuis, des pieces en moins, et les PV perdus le restent.
 	gs.coins = 10
@@ -105,8 +127,7 @@ func _initialize() -> void:
 	# Gardien sans boss (etage 1) : une meute menee par une elite, qu'on ne fuit pas non plus.
 	gs.hp_lost = 0
 	assert(not gs.floor_has_boss(1) and gs.floor_has_boss(2) and gs.floor_has_boss(gs.floor_count() - 1))
-	assert(gs.floor_has_boss(-3) and not gs.floor_has_boss(-2) and gs.floor_has_boss(gs.MIN_FLOOR_INDEX))
-	gs.start_guardian_fight(false)
+	gs.start_guardian_fight()
 	change_scene_to_file("res://scenes/combat/CombatArena.tscn")
 	for i in 10:
 		await process_frame
@@ -116,7 +137,7 @@ func _initialize() -> void:
 	assert(not current_scene.combat_over and not current_scene.boss_bar.visible)
 	# On ne fuit pas un boss gardien (etage 2).
 	gs.floor_index = 2
-	gs.start_guardian_fight(false)
+	gs.start_guardian_fight()
 	change_scene_to_file("res://scenes/combat/CombatArena.tscn")
 	for i in 10:
 		await process_frame

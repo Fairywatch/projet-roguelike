@@ -90,7 +90,7 @@ func _initialize() -> void:
 
 	gs.new_run(night_index())
 	gs.floor_index = gs.floor_count() - 1
-	gs.start_guardian_fight(false)
+	gs.start_guardian_fight()
 	change_scene_to_file("res://scenes/combat/CombatArena.tscn")
 	for i in 10:
 		await process_frame

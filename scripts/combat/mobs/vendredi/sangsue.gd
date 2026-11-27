@@ -52,7 +52,7 @@ func _physics_process(delta: float) -> void:
 	var target := _target()
 	if target == null:
 		return
-	velocity = (target.global_position - global_position).normalized() * chase_speed
+	velocity = (target.global_position - global_position).normalized() * chase_speed * drowsy_speed
 	move_and_slide()
 	if target.global_position.distance_to(global_position) < GRAB_RANGE + (30.0 if alt else 0.0):
 		host = target

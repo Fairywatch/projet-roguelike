@@ -7,7 +7,6 @@ const NORMAL_MAX_MOBS := 3  # mode Normal : un ennemi de moins, jamais plus de 3
 const NORMAL_BOSS_HP := 0.8  # mode Normal : boss moins resistants...
 const NORMAL_BOSS_COOLDOWN := 1.15  # ... et qui attaquent un peu moins souvent
 const MIN_ENEMY_HP_MULT := 0.5  # les passifs n'enlevent jamais plus de la moitie des PV ennemis
-const NEGATIVE_BOSS_CHANCE := 1.0 / 7.0
 const ARENA_SIZE := Vector2(900, 540)
 const SPAWN_MARGIN := 60.0
 const MIN_SPAWN_DISTANCE := 220.0
@@ -123,15 +122,12 @@ func _pick_mobs() -> Array:
 	var night: String = GameState.mob_night()
 	var nightmare_floor: bool = GameState.current_floor()["intensity"] == FloorGenerator.Intensity.CAUCHEMAR
 	if GameState.guardian_fight:
-		if (GameState.is_last_floor() and not GameState.guardian_exit_down) or GameState.endless_final_guardian():
+		if GameState.is_last_floor() or GameState.endless_final_guardian():
 			picked_boss = true
 			return [Bestiary.final_boss(night)]
 		if GameState.floor_has_boss():
 			picked_boss = true
 			return [Bestiary.boss(night, nightmare_floor, GameState.boss_history)]
-	elif GameState.floor_index < 0 and randf() < NEGATIVE_BOSS_CHANCE:
-		picked_boss = true
-		return [Bestiary.boss(night, nightmare_floor, GameState.boss_history)]
 	var mobs := []
 	for i in _encounter_size() + extra_mobs + int(GameState.mod("enemy_count")):
 		mobs.append(Bestiary.creature(night, nightmare_floor))
@@ -148,7 +144,7 @@ func rule_strength() -> float:
 	return GameState.night_progress()
 
 func _encounter_size() -> int:
-	var size := mini(MAX_MOBS, 2 + abs(GameState.floor_index) / FLOORS_PER_EXTRA_MOB + randi() % 2)
+	var size := mini(MAX_MOBS, 2 + GameState.floor_index / FLOORS_PER_EXTRA_MOB + randi() % 2)
 	return size if GameState.nightmare_mode else clampi(size - 1, 1, NORMAL_MAX_MOBS)
 
 func _spawn_mob(mob: BaseMob) -> void:

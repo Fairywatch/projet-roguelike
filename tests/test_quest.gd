@@ -46,15 +46,25 @@ func _initialize() -> void:
 		var item: Dictionary = Items.find_passive(entry["id"])
 		assert(not item.is_empty() and item["rarity"] >= Items.RARE and item["rarity"] != Items.MAUDIT)
 		assert(not entry["hidden"] and entry["choice"] == rewards[0]["choice"])
-	# Sur beaucoup de tirages : jamais de commun, et des legendaires de temps en temps.
-	var legendaries := 0
+	assert(Items.find_passive(rewards[0]["id"])["rarity"] == Items.find_passive(rewards[1]["id"])["rarity"])
+	# Sur beaucoup de tirages : jamais de commun, toujours deux objets de meme rarete, et une paire
+	# de legendaires de temps en temps (5 a 13 % des fois).
+	var legendary_pairs := 0
 	for i in 200:
-		for id in gs.roll_quest_rewards():
-			var rarity: int = Items.find_passive(id)["rarity"]
-			assert(rarity == Items.RARE or rarity == Items.LEGENDAIRE)
-			legendaries += 1 if rarity == Items.LEGENDAIRE else 0
+		var picks: Array = gs.roll_quest_rewards()
+		var rarities: Array = picks.map(func(id): return Items.find_passive(id)["rarity"])
+		assert(picks.size() == gs.QUEST_CHOICES and picks[0] != picks[1] and rarities[0] == rarities[1])
+		assert(rarities[0] == Items.RARE or rarities[0] == Items.LEGENDAIRE)
+		legendary_pairs += 1 if rarities[0] == Items.LEGENDAIRE else 0
 		gs.legendaries_seen.clear()
-	assert(legendaries > 20)
+	assert(legendary_pairs >= 3 and legendary_pairs <= 60)
+	# Un seul legendaire encore a tomber : la paire est faite de deux rares.
+	var legendary_ids: Array = Items.PASSIVES.filter(func(item): return item["rarity"] == Items.LEGENDAIRE).map(func(item): return item["id"])
+	gs.legendaries_seen = legendary_ids.slice(1)
+	for i in 100:
+		var picks: Array = gs.roll_quest_rewards()
+		assert(picks.all(func(id): return Items.find_passive(id)["rarity"] == Items.RARE))
+	gs.legendaries_seen.clear()
 
 	# Objet perdu : termine des que l'objet est porte.
 	var lost := {"npc": 1, "kind": "objet_perdu", "target": 2, "state": "active", "start_wins": 0, "carried": false}

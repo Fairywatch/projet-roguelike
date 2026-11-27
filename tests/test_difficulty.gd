@@ -45,9 +45,6 @@ func _initialize() -> void:
 	gs.floor_index = 8
 	gs.floor_data_by_index[8] = {"seed": 1, "family": FloorGenerator.Family.PARADOXAL, "intensity": 0}
 	assert(gs.difficulty() > profond_0)
-	gs.floor_index = -3
-	gs.floor_data_by_index[-3] = {"seed": 1, "family": FloorGenerator.Family.PARADOXAL, "intensity": 0}
-	assert(gs.difficulty() > 1.0)
 
 	var mob := Bestiary.make("lundi/bailleur")
 	root.add_child(mob)
@@ -105,21 +102,21 @@ func _initialize() -> void:
 
 	# Chaque portail est garde : l'etage ne change qu'apres la victoire sur le gardien.
 	gs.floor_index = 3
-	gs.start_guardian_fight(false)
+	gs.start_guardian_fight()
 	assert(gs.floor_index == 3 and gs.guardian_fight)
 	gs.take_guardian_exit()
 	assert(gs.floor_index == 4 and not gs.guardian_fight)
 	gs.floor_index = gs.floor_count() - 1
-	gs.start_guardian_fight(false)
+	gs.start_guardian_fight()
 	gs.take_guardian_exit()
 	assert(gs.floor_index == 0 and gs.menu_message.begins_with("Le rêveur") and not gs.run_started)
-	gs.start_guardian_fight(true)
-	gs.take_guardian_exit()
-	assert(gs.floor_index == -1)
-	gs.floor_index = gs.MIN_FLOOR_INDEX
-	gs.start_guardian_fight(true)
-	gs.take_guardian_exit()
-	assert(gs.floor_index == 0 and gs.pending_ground_item != "")
+	# Plus de profondeurs : une partie sauvegardee sous l'etage 0 (ancienne version) y remonte.
+	gs.new_run(0)
+	gs.floor_index = -3
+	gs.get_or_create_floor_data(-3)
+	gs.save_run()
+	gs.load_run()
+	assert(gs.floor_index == 0 and not gs.floor_data_by_index.has(-3))
 
 	# Etages petits au debut, grands a la fin, et toujours jouables (sortie + coffre).
 	for seed in 20:
@@ -138,7 +135,10 @@ func _initialize() -> void:
 		for i in 3000:
 			count += int(gs.roll_rarity(quality) == Items.LEGENDAIRE)
 		return count / 3000.0
-	assert(legendary_rate.call(0.0) < 0.05 and legendary_rate.call(1.0) > 0.1)
+	# Legendaires rendus trois fois plus rares : ~0,6 % a qualite 0, ~6 % a qualite 1.
+	var rate_low: float = legendary_rate.call(0.0)
+	var rate_high: float = legendary_rate.call(1.0)
+	assert(rate_low < 0.02 and rate_high > 0.03 and rate_high < 0.09)
 	gs.new_run()
 	gs.floor_index = 0
 	var low: float = gs.loot_quality()
@@ -292,8 +292,8 @@ func _initialize() -> void:
 		gs.take_item(id)
 	var stats = load("res://scripts/combat/player_stats.gd")  # charge a l'execution : il lit GameState
 	assert(is_equal_approx(stats.heal_on_hit(), 0.15) and is_equal_approx(stats.heal_on_kill(), 0.15))
-	# Le Mouchoir usage (se soigner a volonte) est un objet rare.
-	assert(Items.find_active("mouchoir_usage")["rarity"] == Items.RARE)
+	# Le Mouchoir usage (se soigner a volonte) est un objet legendaire.
+	assert(Items.find_active("mouchoir_usage")["rarity"] == Items.LEGENDAIRE)
 
 	print("test_difficulty OK")
 	quit()
