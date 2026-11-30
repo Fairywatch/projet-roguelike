@@ -115,7 +115,10 @@ func talk() -> void:
 					var entry := {"id": rewards[i], "hidden": false, "choice": choice, "pos": position + REWARD_OFFSETS[i % REWARD_OFFSETS.size()]}
 					GameState.current_floor()["ground_items"].append(entry)
 					rewarded.emit(entry)
-				_say("%s Choisis l'un de ces trésors : %s ou %s. (+%d pièces)" % [thanks(), Items.find(rewards[0])["name"], Items.find(rewards[-1])["name"], GameState.COINS_PER_QUEST])
+				if rewards.size() == 1:  # derniers objets de la nuit : un seul
+					_say("%s Prends ce trésor : %s. (+%d pièces)" % [thanks(), Items.find(rewards[0])["name"], GameState.COINS_PER_QUEST])
+				else:
+					_say("%s Choisis l'un de ces trésors : %s ou %s. (+%d pièces)" % [thanks(), Items.find(rewards[0])["name"], Items.find(rewards[-1])["name"], GameState.COINS_PER_QUEST])
 			elif quest["kind"] == "chasse":
 				var left: int = quest["target"] - (GameState.current_floor()["wins"] - quest["start_wins"])
 				_say("Encore %d combat(s) à gagner." % left)

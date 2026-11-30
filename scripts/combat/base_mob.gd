@@ -22,6 +22,7 @@ const DROWSY_COOLDOWN := 1.8
 const DROWSY_BOSS_SPEED := 0.65
 const DROWSY_BOSS_COOLDOWN := 1.35
 const DROWSY_COLOR := Color(0.82, 0.88, 1.0)
+const BURN_COLOR := Color(1.0, 0.55, 0.2)  # Meche de bougie (objet du joueur)
 
 var chase_speed := 70.0
 var attack_range := 55.0
@@ -43,6 +44,8 @@ var bob_time := randf() * TAU
 var telegraph_time := 0.0  # temps ecoule depuis le debut de l'annonce d'attaque
 var hit_kick := Vector2.ZERO  # recul visuel du sprite quand il est touche (revient tout seul)
 var drowsy_timer := 0.0  # somnolence restante (voir drowse)
+var burn_timer := 0.0  # brulure restante (voir ignite)
+var burn_tick := 0.0
 # Facteurs de la somnolence, appliques a l'usage (deplacement, souffle entre deux attaques) sans
 # toucher a chase_speed ni cooldown_duration, que certains boss changent en cours de combat.
 var drowsy_speed := 1.0
@@ -209,6 +212,7 @@ func _sprite_half_height() -> float:
 	return sprite.texture.get_height() * sprite.scale.y / 2.0
 
 func _process(delta: float) -> void:
+	_burn(delta)
 	if drowsy_timer > 0.0:
 		drowsy_timer -= delta
 		if drowsy_timer <= 0.0:
@@ -231,6 +235,8 @@ func _draw() -> void:
 		_draw_telegraph(half, body_width)
 	if drowsy_timer > 0.0 and state != State.DEAD:
 		_draw_sleep(half)
+	if burn_timer > 0.0 and state != State.DEAD:
+		_draw_flames(half, body_width)
 	if hp < max_hp and state != State.DEAD:
 		var ratio := clampf(float(hp) / max_hp, 0.0, 1.0)
 		var top := -half - 10.0
@@ -366,6 +372,35 @@ func _die() -> void:
 
 func _on_death() -> void:
 	pass
+
+# Brulure (Meche de bougie) : 1 degat par seconde pendant `duration` ; une nouvelle flamme la
+# prolonge, sans cumuler.
+func ignite(duration: float) -> void:
+	if state == State.DEAD:
+		return
+	if burn_timer <= 0.0:
+		burn_tick = 1.0
+	burn_timer = maxf(burn_timer, duration)
+
+func _burn(delta: float) -> void:
+	if burn_timer <= 0.0 or state == State.DEAD:
+		return
+	burn_timer -= delta
+	burn_tick -= delta
+	if burn_tick <= 0.0:
+		burn_tick += 1.0
+		take_hit(1)
+	if burn_timer <= 0.0:
+		burn_timer = 0.0
+
+# Petites flammes qui dansent sur lui, sur la grille des pixels d'art.
+func _draw_flames(half: float, body_width: float) -> void:
+	for k in 3:
+		var t := fposmod(bob_time * 1.7 + k * 0.33, 1.0)
+		var at := (Vector2((k - 1) * body_width * 0.3, half * 0.2 - t * half * 0.9) / 2.0).round() * 2.0
+		var size := 6.0 * (1.0 - t) + 2.0
+		draw_rect(Rect2(at - Vector2.ONE * size / 2.0, Vector2.ONE * size), Color(BURN_COLOR, 0.85 * (1.0 - t)))
+		draw_rect(Rect2(at - Vector2.ONE * size / 4.0, Vector2.ONE * size / 2.0), Color(1, 0.9, 0.5, 0.9 * (1.0 - t)))
 
 # Somnolence : ralenti pour `duration` secondes ; un nouveau coup prolonge, sans cumuler.
 func drowse(duration: float) -> void:

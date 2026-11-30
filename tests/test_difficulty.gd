@@ -75,10 +75,11 @@ func _initialize() -> void:
 	gs.new_run()
 	assert(gs.run_started and gs.after_combat_scene() == gs.return_map_path)
 
-	# Passifs cumulables sans limite, leurs effets s'additionnent.
+	# Chaque objet est unique : un doublon ne compte pas ; les effets de passifs differents s'additionnent.
 	assert(gs.take_item("plume_de_reve") == "")
 	assert(gs.take_item("plume_de_reve") == "")
 	assert(gs.take_item("oreiller_de_plumes") == "")
+	assert(gs.take_item("tisane_de_camomille") == "")
 	assert(gs.passive_count() == 3 and gs.mod("max_hp") == 4)
 	assert(is_equal_approx(gs.mod("speed"), -0.08))
 	# Un seul actif : en prendre un rend l'ancien, sans toucher aux passifs.
@@ -92,7 +93,8 @@ func _initialize() -> void:
 		"knockback", "heal_on_hit", "heal_on_kill", "crit", "evasion", "iframes", "extra_lives", "shield",
 		"thorns", "active_recharge", "slow_on_hit", "dash_trail", "enemy_hp", "enemy_speed", "enemy_cooldown",
 		"telegraph", "drop_chance", "encounter_rate", "feathers", "special_cooldown", "feather_pierce", "finisher_volley",
-		"dash_hits", "guard_sheep"]
+		"dash_hits", "guard_sheep", "burn_chance", "cradle", "shadow_strike", "kill_haste", "last_breath",
+		"piggy_bank", "safe_mystery", "ariadne", "deja_vu"]
 	var styles: Dictionary = load("res://scripts/combat/player_stats.gd").STYLES
 	for item in Items.PASSIVES:
 		for stat in item["mods"]:
@@ -151,7 +153,7 @@ func _initialize() -> void:
 	gs.floor_index = 4
 	gs.current_floor()["ground_items"].append({"id": "cafe_serre", "pos": Vector2(120, 340)})
 	gs.take_item("plume_de_reve")
-	gs.take_item("plume_de_reve")
+	gs.take_item("tisane_de_camomille")
 	gs.take_item("oreiller_volant")
 	gs.active_charges = 1
 	gs.save_run()
@@ -159,7 +161,7 @@ func _initialize() -> void:
 	gs.run_started = false
 	gs.load_run()
 	assert(gs.run_started and gs.floor_index == 4)
-	assert(gs.passive_items == {"plume_de_reve": 2} and gs.mod("max_hp") == 2)
+	assert(gs.passive_items == {"plume_de_reve": 1, "tisane_de_camomille": 1} and gs.mod("max_hp") == 2)
 	assert(gs.active_item_id == "oreiller_volant" and gs.active_charges == 1)
 	assert(gs.floor_data_by_index[4]["ground_items"][0]["pos"] == Vector2(120, 340))
 
@@ -237,12 +239,12 @@ func _initialize() -> void:
 	gs.load_run()
 	assert(gs.floor_index == 5 and gs.passive_count() == 1 and not gs.in_combat)  # 1 passif, garde a la mort
 	assert(gs.menu_message.begins_with("Tu as fui un combat"))
-	for i in 4:
-		gs.take_item("plume_de_reve")
+	for id in ["plume_de_reve", "chaussons_de_velours", "veilleuse", "somnambule"]:
+		gs.take_item(id)
 	gs.take_item("mouchoir_usage")
 	gs.apply_death_setback()
 	assert(gs.passive_count() == gs.DEATH_KEPT_ITEMS and not gs.has_active_item())
-	assert(gs.menu_message.contains("avec Plume de rêve"))
+	assert(gs.menu_message.contains("avec "))
 	gs.reset_run_items()
 	gs.apply_death_setback()
 	assert(gs.menu_message.contains("les mains vides"))

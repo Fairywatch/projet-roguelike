@@ -42,9 +42,15 @@ const MAX_HEAL_ON_HIT := 0.15
 const MAX_HEAL_ON_KILL := 0.15
 const MAX_SHIELD := 3
 const MAX_EXTRA_LIVES := 2
+# Tirelire cochon : +1 degat par tranche de PIGGY_STEP pieces possedees, PIGGY_MAX au plus.
+const PIGGY_STEP := 60
+const PIGGY_MAX := 2
 
 static func damage() -> int:
-	return 1 + int(GameState.mod("damage"))
+	return 1 + int(GameState.mod("damage")) + piggy_bonus()
+
+static func piggy_bonus() -> int:
+	return mini(PIGGY_MAX, GameState.coins / PIGGY_STEP) if GameState.mod("piggy_bank") > 0.0 else 0
 
 static func move_speed() -> float:
 	return SPEED * maxf(MIN_SPEED_MULT, 1.0 + GameState.mod("speed"))
@@ -145,6 +151,24 @@ static func lines() -> Array:
 		out.append(["Tempête de plumes", "rafale tout autour"])
 	if GameState.mod("finisher_volley") > 0.0:
 		out.append(["3e coup", "lance une rafale"])
+	if GameState.mod("burn_chance") > 0.0:
+		out.append(["Coups enflammés", _percent(GameState.mod("burn_chance"), false)])
+	if GameState.mod("cradle") > 0.0:
+		out.append(["Berceau", "immobile 1 s : coup double"])
+	if GameState.mod("shadow_strike") > 0.0:
+		out.append(["Ombre", "refait chaque coup"])
+	if GameState.mod("kill_haste") > 0.0:
+		out.append(["Comptine", "+%s d'attaque par ennemi vaincu" % _percent(GameState.mod("kill_haste"), false)])
+	if GameState.mod("last_breath") > 0.0:
+		out.append(["Écharpe", "à 1 PV : dégâts x2, vitesse +15 %"])
+	if GameState.mod("piggy_bank") > 0.0:
+		out.append(["Tirelire", "+%d dégât(s) (%d pièces)" % [piggy_bonus(), GameState.coins]])
+	if GameState.mod("safe_mystery") > 0.0:
+		out.append(["Objets mystères", "jamais maudits"])
+	if GameState.mod("ariadne") > 0.0:
+		out.append(["Fil d'Ariane", "+1 PV tous les 2 étages"])
+	if GameState.mod("deja_vu") > 0.0:
+		out.append(["Déjà-vu", "déjà servi" if GameState.deja_vu_used else "prêt"])
 	var optional := [
 		["Critiques (x2)", crit(), true], ["Esquive", evasion(), true], ["Soin en frappant", heal_on_hit(), true],
 		["Soin en tuant", heal_on_kill(), true], ["Coups bloqués / combat", shield(), false],

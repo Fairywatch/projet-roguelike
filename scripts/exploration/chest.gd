@@ -49,7 +49,11 @@ func _on_body_entered(body: Node2D) -> void:
 	_refresh_visual()
 	Fx.puff(get_parent(), global_position, Color(1, 0.85, 0.4), 16)
 	if entry.is_empty():
-		message.emit("Le coffre est vide... (Poches trouées)")
+		if GameState.mod("no_loot") > 0.0:
+			message.emit("Le coffre est vide... (Poches trouées)")
+		else:  # tous les objets de la nuit sont deja sortis
+			GameState.coins += GameState.EXHAUSTED_LOOT_COINS
+			message.emit("Le coffre ne contient que des pièces : +%d" % GameState.EXHAUSTED_LOOT_COINS)
 		return
 	entry["pos"] = position + DROP_OFFSET
 	GameState.current_floor()["ground_items"].append(entry)

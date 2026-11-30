@@ -15,33 +15,42 @@ func _initialize() -> void:
 	gs.new_run(0)
 
 	# PV max plafonnes, quel que soit le nombre de coeurs ramasses.
-	for i in 10:
-		gs.take_item("plume_de_reve")
+	for id in ["plume_de_reve", "oreiller_de_plumes", "coeur_de_lune", "tisane_de_camomille"]:
+		gs.take_item(id)
 	assert(gs.max_hp() == gs.MAX_HP_CAP and gs.current_hp() == gs.MAX_HP_CAP)
 	gs.new_run(0)
 
-	# Chaque legendaire ne tombe qu'une fois par nuit ; ensuite le butin redescend d'un cran.
+	# Chaque objet (passif ou actif) ne tombe qu'une fois par nuit ; quand tout est sorti, plus rien
+	# (le butin devient des pieces).
 	gs.floor_index = gs.floor_count() - 1
-	# (actifs compris : le Mouchoir usage est legendaire ; 3000 tirages, ils sont rares)
-	var legendaries := (Items.PASSIVES + Items.ACTIVES).filter(func(item): return item["rarity"] == Items.LEGENDAIRE).map(func(item): return item["id"])
+	var everything := (Items.PASSIVES + Items.ACTIVES).map(func(item): return item["id"])
 	var seen := {}
-	for i in 3000:
+	for i in everything.size():
 		var id: String = gs.roll_item_id(1.0)
-		if id in legendaries:
-			assert(not seen.has(id))
-			seen[id] = true
-	assert(seen.size() == legendaries.size() and gs.legendaries_seen.size() == legendaries.size())
-	for i in 50:
-		assert(gs.roll_item_id(1.0) not in legendaries)
-	# Apres une mort, un legendaire perdu peut retomber ; celui reste au sol, non.
+		assert(id != "" and not seen.has(id))
+		seen[id] = true
+	assert(seen.size() == everything.size() and gs.loot_exhausted())
+	assert(gs.roll_item_id(1.0) == "" and gs.roll_drop().is_empty())
+	var legendaries := everything.filter(func(id): return Items.find(id)["rarity"] == Items.LEGENDAIRE)
+	# Apres une mort, un objet perdu peut retomber ; celui reste au sol, non.
 	gs.current_floor()["ground_items"].append({"id": legendaries[0], "pos": Vector2.ZERO})
 	gs.apply_death_setback()
 	gs.floor_index = 0
 	gs.current_floor()["ground_items"].append({"id": legendaries[1], "pos": Vector2.ZERO})
 	gs.apply_death_setback()
-	assert(gs.legendaries_seen == [legendaries[1]])
+	assert(gs.items_seen == [legendaries[1]])
 	gs.new_run(0)
-	assert(gs.legendaries_seen.is_empty())
+	assert(gs.items_seen.is_empty())
+	# Un objet deja pris ne retombe pas ; la boutique ne le propose pas non plus.
+	gs.take_item("coup_de_foudre")
+	gs.shop_offers = ["coup_de_foudre", "veilleuse", ""]
+	assert(gs.get_shop_offers()[0] == "" and gs.get_shop_offers()[1] == "veilleuse")
+	for i in 20:
+		gs.shop_offers.clear()
+		assert("coup_de_foudre" not in gs.get_shop_offers())
+	gs.shop_offers.clear()
+	for i in 200:
+		assert(gs.roll_item_id() != "coup_de_foudre")
 
 	# Butin de combat : au plus COMBAT_ITEMS_PER_FLOOR objets par etage.
 	assert(gs.combat_items_left() == gs.COMBAT_ITEMS_PER_FLOOR)
@@ -54,6 +63,7 @@ func _initialize() -> void:
 	var hidden := 0
 	var cursed := 0
 	for i in 3000:
+		gs.items_seen.clear()  # objets uniques : sans cela, ils seraient vite tous sortis
 		var drop: Dictionary = gs.roll_drop()
 		if drop["hidden"]:
 			hidden += 1
@@ -61,7 +71,7 @@ func _initialize() -> void:
 		else:
 			assert(not Items.is_curse(drop["id"]))
 	assert(hidden > 450 and hidden < 750 and cursed > hidden * 0.35 and cursed < hidden * 0.65)
-	gs.legendaries_seen.clear()
+	gs.items_seen.clear()
 
 	# Malediction : ses effets s'ajoutent, puis elle s'efface au bout de CURSE_FLOORS etages.
 	gs.new_run(0)
@@ -89,7 +99,7 @@ func _initialize() -> void:
 	# Coeur fele : un coup ennemi fait 2 degats.
 	gs.new_run(0)
 	gs.take_item("plume_de_reve")
-	gs.take_item("plume_de_reve")
+	gs.take_item("tisane_de_camomille")
 	gs.take_item("coeur_fele")
 	var player = load("res://scenes/combat/PlayerCombat.tscn").instantiate()
 	root.add_child(player)

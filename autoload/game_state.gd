@@ -21,6 +21,8 @@ const FLEE_COST := 3
 const GUARDIAN_EVERY := 3
 const ACTIVE_MAX_CHARGES := 3
 const ACTIVE_DROP_WEIGHT := 0.25
+const ARIADNE_EVERY := 2  # Fil d'Ariane : +1 PV tous les deux etages
+const EXHAUSTED_LOOT_COINS := 2  # plus aucun objet a sortir : des pieces a la place
 const DIFFICULTY_PER_FLOOR := 0.08
 const LOOT_WINS_CAP := 4
 const BOSS_LOOT_BONUS := 0.3
@@ -76,7 +78,7 @@ const SAVED_FIELDS := [
 	"floor_index", "floor_data_by_index", "return_position",
 	"run_started", "passive_items", "active_item_id", "active_charges", "hp_lost",
 	"tower_index", "speedrun", "time_left", "run_time", "in_combat",
-	"boss_history", "nightmare_mode", "curses", "legendaries_seen", "run_stats",
+	"boss_history", "nightmare_mode", "curses", "items_seen", "run_stats", "deja_vu_used",
 ]
 const META_FIELDS := ["coins", "unlocked_towers", "completed_towers", "start_bag", "shop_offers", "best_times", "intro_seen", "wanderer_hint_seen",
 	"upgrades", "week", "tutorial_done", "endless_best"]
@@ -124,7 +126,11 @@ var hp_lost: int = 0
 # Maledictions en cours : [{"id", "floors"}], "floors" = etages restants (celui-ci compris).
 var curses: Array = []
 # Legendaires deja tires cette nuit : chacun ne tombe qu'une fois par nuit.
-var legendaries_seen: Array = []
+# Objets deja tires cette nuit : chaque objet (passif ou actif) ne tombe qu'une fois par nuit.
+# Les maledictions, elles, peuvent revenir.
+var items_seen: Array = []
+var deja_vu_used := false  # Deja-vu : sa seconde chance a servi pour cette nuit
+var deja_vu_replay := false  # le combat qui commence est rejoue par Deja-vu (non sauvegarde)
 # Mode de la nuit, choisi a l'entree de la tour : Normal (moins d'ennemis par combat, certains
 # ennemis plus lents a tirer) ou Cauchemar (la difficulte d'origine).
 var nightmare_mode := false
@@ -512,13 +518,16 @@ func new_run(index: int = tower_index, speedrun_mode: bool = false, nightmare: b
 	pending_message = ""
 	reset_run_items()
 	boss_history.clear()
-	legendaries_seen.clear()
+	items_seen.clear()
+	deja_vu_used = false
 	run_stats.clear()
 	if upgrade_level("doudou") > 0:  # Doudou de voyage : un objet commun pour commencer
-		add_passive_item(Items.PASSIVES.filter(func(item): return item["rarity"] == Items.COMMUN).pick_random()["id"])
+		var gift: String = Items.PASSIVES.filter(func(item): return item["rarity"] == Items.COMMUN and item["id"] not in start_bag).pick_random()["id"]
+		add_passive_item(gift)
+		_note_seen(gift)
 	for id in start_bag:
 		add_passive_item(id)
-		_note_legendary(id)
+		_note_seen(id)
 	start_bag.clear()
 	run_started = true
 
@@ -588,6 +597,20 @@ func advance_floor() -> void:
 	floor_index += 1
 	return_position = Vector2.ZERO
 	_tick_curses()
+	# Fil d'Ariane : un etage sur deux, il rend 1 PV.
+	if mod("ariadne") > 0.0 and floor_index % ARIADNE_EVERY == 0 and heal(1):
+		pending_message = "Le fil d'Ariane te guide : +1 PV."
+
+# Deja-vu (une fois par nuit) : a la mort, le combat recommence avec tous les PV. Vrai si c'est
+# le cas ; l'arene se recharge alors (voir CombatArena._on_player_died).
+func try_deja_vu() -> bool:
+	if mod("deja_vu") <= 0.0 or deja_vu_used:
+		return false
+	deja_vu_used = true
+	deja_vu_replay = true
+	hp_lost = 0
+	save_run()
+	return true
 
 # Un etage de passe : chaque malediction perd un etage, et s'efface a zero.
 func _tick_curses() -> void:
@@ -640,29 +663,42 @@ func roll_rarity(quality: float) -> int:
 			return rarity
 	return Items.COMMUN
 
+# Un objet pas encore tire cette nuit (ni possede). "" quand tout est deja sorti : le butin devient
+# alors des pieces (voir loot_exhausted).
 func roll_item_id(quality_bonus: float = 0.0) -> String:
-	var pool: Array = Items.PASSIVES
-	if randf() < ACTIVE_DROP_WEIGHT:
-		pool = Items.ACTIVES.filter(func(item): return item["id"] != active_item_id)
-	pool = pool.filter(func(item): return item["id"] not in legendaries_seen)
+	var passives := _unseen(Items.PASSIVES)
+	var actives := _unseen(Items.ACTIVES)
+	var pool: Array = actives if (randf() < ACTIVE_DROP_WEIGHT and not actives.is_empty()) or passives.is_empty() else passives
+	if pool.is_empty():
+		return ""
 	var rarity := roll_rarity(loot_quality(quality_bonus))
 	var candidates: Array = []
-	while candidates.is_empty() and rarity >= Items.COMMUN:  # legendaires epuises : un cran en dessous
+	while candidates.is_empty() and rarity >= Items.COMMUN:  # rarete epuisee : un cran en dessous
 		candidates = pool.filter(func(item): return item["rarity"] == rarity)
 		rarity -= 1
 	var id: String = (candidates if not candidates.is_empty() else pool).pick_random()["id"]
-	_note_legendary(id)
+	_note_seen(id)
 	return id
 
-# Butin a poser au sol : {"id", "hidden"} (objet mystere ou non), ou {} sous "Poches trouees".
+func _unseen(items: Array) -> Array:
+	return items.filter(func(item): return item["id"] not in items_seen and item["id"] not in passive_items and item["id"] != active_item_id)
+
+# Plus aucun objet a tirer cette nuit (ils sont tous sortis).
+func loot_exhausted() -> bool:
+	return _unseen(Items.PASSIVES).is_empty() and _unseen(Items.ACTIVES).is_empty()
+
+# Butin a poser au sol : {"id", "hidden"} (objet mystere ou non), ou {} sous "Poches trouees" ou
+# quand tous les objets sont deja sortis (loot_exhausted). Bocal a cauchemars : jamais de malediction.
 func roll_drop(quality_bonus: float = 0.0) -> Dictionary:
 	if mod("no_loot") > 0.0:
 		return {}
 	if randf() >= MYSTERY_CHANCE:
-		return {"id": roll_item_id(quality_bonus), "hidden": false}
-	if randf() < MYSTERY_CURSE_CHANCE:
+		var id := roll_item_id(quality_bonus)
+		return {} if id == "" else {"id": id, "hidden": false}
+	if randf() < MYSTERY_CURSE_CHANCE and mod("safe_mystery") <= 0.0:
 		return {"id": Items.CURSES.pick_random()["id"], "hidden": true}
-	return {"id": roll_item_id(quality_bonus + MYSTERY_QUALITY_BONUS), "hidden": true}
+	var hidden_id := roll_item_id(quality_bonus + MYSTERY_QUALITY_BONUS)
+	return {} if hidden_id == "" else {"id": hidden_id, "hidden": true}
 
 # Deux passifs differents (voir QUEST_CHOICES), toujours de la meme rarete : le choix se fait sur
 # l'effet, pas sur la rarete. [] sous "Poches trouees".
@@ -670,49 +706,54 @@ func roll_quest_rewards() -> Array:
 	if mod("no_loot") > 0.0:
 		return []
 	var legendary_chance := QUEST_LEGENDARY_BASE + loot_quality() * QUEST_LEGENDARY_PER_QUALITY
-	var rarity := Items.LEGENDAIRE if randf() < legendary_chance else Items.RARE
+	var rolled := Items.LEGENDAIRE if randf() < legendary_chance else Items.RARE
+	var unseen := _unseen(Items.PASSIVES)
+	# Pas assez d'objets de cette rarete encore a sortir : l'autre rarete, puis des communs.
 	var pool: Array = []
-	while rarity >= Items.RARE:  # pas assez de legendaires encore a tomber : deux rares
-		pool = Items.PASSIVES.filter(func(item): return item["rarity"] == rarity and item["id"] not in legendaries_seen)
-		if pool.size() >= QUEST_CHOICES:
+	for rarity in [rolled, Items.RARE if rolled == Items.LEGENDAIRE else Items.LEGENDAIRE, Items.COMMUN]:
+		var same: Array = unseen.filter(func(item): return item["rarity"] == rarity)
+		if same.size() >= QUEST_CHOICES:
+			pool = same
 			break
-		rarity -= 1
+		if same.size() > pool.size():
+			pool = same  # derniers objets : un seul au choix
 	pool.shuffle()
-	# Ceux qu'on n'a pas encore passent devant.
-	var fresh := pool.filter(func(item): return item["id"] not in passive_items)
-	var owned := pool.filter(func(item): return item["id"] in passive_items)
-	var picks: Array = (fresh + owned).slice(0, QUEST_CHOICES).map(func(item): return item["id"])
+	var picks: Array = pool.slice(0, QUEST_CHOICES).map(func(item): return item["id"])
 	for id in picks:
-		_note_legendary(id)
+		_note_seen(id)
 	return picks
 
-# Un legendaire laisse de cote (choix de quete) peut retomber plus tard dans la nuit.
-func forget_legendary(id: String) -> void:
-	if id not in passive_items:
-		legendaries_seen.erase(id)
+# Un objet laisse de cote (choix de quete) peut retomber plus tard dans la nuit.
+func forget_item(id: String) -> void:
+	if id not in passive_items and id != active_item_id:
+		items_seen.erase(id)
 
-func _note_legendary(id: String) -> void:
-	if Items.find(id).get("rarity", Items.COMMUN) == Items.LEGENDAIRE and id not in legendaries_seen:
-		legendaries_seen.append(id)
+func _note_seen(id: String) -> void:
+	if id != "" and id != Items.MYSTERY["id"] and not Items.is_curse(id) and id not in items_seen:
+		items_seen.append(id)
 
-# Apres une mort : les legendaires perdus peuvent retomber, sauf ceux encore poses au sol.
-func _recount_legendaries() -> void:
-	legendaries_seen.clear()
+# Apres une mort : les objets perdus peuvent retomber, sauf ceux encore poses au sol.
+func _recount_seen() -> void:
+	items_seen.clear()
 	for id in passive_items:
-		_note_legendary(id)
+		_note_seen(id)
+	_note_seen(active_item_id)
 	for data in floor_data_by_index.values():
 		for entry in data.get("ground_items", []):
-			_note_legendary(entry["id"])
+			_note_seen(entry["id"])
 
 # Somme d'un effet ("speed", "crit"...) sur tous les passifs possedes (voir Items.PASSIVES).
 func mod(stat: String) -> float:
 	return mods.get(stat, 0.0)
 
+# Chaque objet est unique : en reprendre un qu'on a deja ne change rien (sauf un style, qui
+# redevient le style actif).
 func add_passive_item(id: String) -> void:
-	var count: int = passive_items.get(id, 0)
 	if Items.find_passive(id).has("style"):
 		passive_items.erase(id)  # remis a la fin : le dernier style pris est le style actif
-	passive_items[id] = count + 1
+	elif passive_items.has(id):
+		return
+	passive_items[id] = 1
 	_recompute_mods()
 
 func _recompute_mods() -> void:
@@ -739,6 +780,7 @@ func take_item(id: String, charges: int = -1) -> String:
 		_recompute_mods()
 		return ""
 	note("items")
+	_note_seen(id)
 	if not Items.is_active(id):
 		add_passive_item(id)
 		return ""
@@ -764,7 +806,7 @@ func lose_items_on_death() -> String:
 	reset_run_items()
 	for id in kept:
 		add_passive_item(id)
-	_recount_legendaries()
+	_recount_seen()
 	if kept.is_empty():
 		return "les mains vides"
 	return "avec " + " et ".join(kept.map(func(id): return Items.find_passive(id)["name"]))
@@ -826,14 +868,26 @@ func shop_price(id: String) -> int:
 	return SHOP_PRICES[Items.rarity(id)]
 
 # Offres renouvelees apres chaque mort ou fin de nuit.
+# Les objets etant uniques, la boutique ne propose ni ce qu'on a deja (ou dans le sac de depart), ni
+# un objet deja sorti cette nuit ; une offre qui le devient en cours de nuit passe pour vendue.
 func get_shop_offers() -> Array:
 	if shop_offers.is_empty():
-		while shop_offers.size() < SHOP_SIZE + upgrade_level("marchande"):
+		var tries := 0
+		while shop_offers.size() < SHOP_SIZE + upgrade_level("marchande") and tries < 200:
+			tries += 1
 			var rarity := roll_rarity(SHOP_QUALITY)
-			var candidates := Items.PASSIVES.filter(func(item): return item["rarity"] == rarity and item["id"] not in shop_offers)
+			var candidates := Items.PASSIVES.filter(func(item): return item["rarity"] == rarity and item["id"] not in shop_offers and _shop_available(item["id"]))
 			if not candidates.is_empty():
 				shop_offers.append(candidates.pick_random()["id"])
+	for i in shop_offers.size():
+		if shop_offers[i] != "" and not _shop_available(shop_offers[i]):
+			shop_offers[i] = ""
 	return shop_offers
+
+func _shop_available(id: String) -> bool:
+	if id in start_bag:
+		return false
+	return not run_started or (id not in passive_items and id not in items_seen)
 
 # Achat : le passif rejoint la nuit en cours, ou le sac de depart de la prochaine nuit.
 func buy(slot: int) -> bool:
@@ -844,6 +898,7 @@ func buy(slot: int) -> bool:
 	shop_offers[slot] = ""
 	if run_started:
 		add_passive_item(id)
+		_note_seen(id)
 	else:
 		start_bag.append(id)
 	save_run()

@@ -1,8 +1,9 @@
 class_name Items
 extends RefCounted
 
-# Objets passifs : cumulables sans limite. Chaque passif est decrit par ses effets ("mods"),
-# additionnes pour tous les exemplaires possedes (voir GameState.mod()). Ajouter un passif =
+# Objets passifs : chacun est unique (il ne tombe qu'une fois par nuit, voir GameState.items_seen).
+# Chaque passif est decrit par ses effets ("mods"), additionnes sur tous les passifs possedes
+# (voir GameState.mod()). Ajouter un passif =
 # ajouter une ligne ici, sans code, tant qu'il n'utilise que des effets existants :
 #   max_hp, damage (entiers) ; speed, dash_cooldown, attack_cooldown, dash_length (fractions,
 #   ex. 0.1 = +10 %) ; reach, knockback (pixels) ; heal_on_hit, heal_on_kill, crit, evasion
@@ -10,7 +11,9 @@ extends RefCounted
 #   slow_on_hit, dash_trail (drapeaux) ; enemy_hp, enemy_speed, enemy_cooldown, telegraph,
 #   drop_chance, encounter_rate (fractions) ; feathers (plumes en plus a la rafale),
 #   special_cooldown (fraction), feather_pierce, finisher_volley (drapeaux) ; dash_hits (drapeau),
-#   guard_sheep (nombre de moutons).
+#   guard_sheep (nombre de moutons) ; burn_chance (chance d'enflammer), cradle (Berceau a bascule),
+#   shadow_strike (Ombre du reveur), kill_haste (attaque plus rapide par ennemi vaincu), last_breath
+#   (Echarpe : a 1 PV), piggy_bank (Tirelire), safe_mystery (Bocal), ariadne (Fil d'Ariane), deja_vu.
 # Styles d'attaque : un passif avec "style" remplace le coup de base (estoc, toupie, fronde,
 # maillet ; voir PlayerStats.STYLES). Un seul style a la fois : le dernier pris.
 # Ensembles : Plumier + Plume de paon = Tempete de plumes (voir PlayerStats.STORM_SET).
@@ -78,6 +81,16 @@ const PASSIVES := [
 	# Deplacement et defense autrement.
 	{"id": "pantoufles_fusees", "name": "Pantoufles-fusées", "desc": "Le dash blesse les ennemis qu'il touche, et toucher le recharge (recharge de base 25 % plus lente)", "mods": {"dash_hits": 1, "dash_cooldown": 0.25}, "rarity": RARE, "tier": "A"},
 	{"id": "moutons_gardiens", "name": "Moutons gardiens", "desc": "Deux moutons tournent autour de toi : ils mordent et arrêtent un tir (puis restent étourdis)", "mods": {"guard_sheep": 2}, "rarity": RARE, "tier": "A"},
+	# Objets a particularite : un de chaque rarete pour le combat, le risque et les regles de la nuit.
+	{"id": "meche_de_bougie", "name": "Mèche de bougie", "desc": "1 coup sur 4 enflamme l'ennemi : 2 dégâts en 2 s", "mods": {"burn_chance": 0.25}, "rarity": COMMUN, "tier": "C"},
+	{"id": "berceau_a_bascule", "name": "Berceau à bascule", "desc": "Rester immobile 1 s charge ton prochain coup : dégâts doublés, il repousse", "mods": {"cradle": 1}, "rarity": RARE, "tier": "B"},
+	{"id": "ombre_du_reveur", "name": "Ombre du rêveur", "desc": "Une ombre refait chacun de tes coups 0,4 s plus tard, là où tu étais (1 dégât)", "mods": {"shadow_strike": 1}, "rarity": LEGENDAIRE, "tier": "S"},
+	{"id": "comptine", "name": "Comptine", "desc": "Chaque ennemi vaincu accélère tes attaques de 6 % jusqu'à la fin du combat (5 fois au plus)", "mods": {"kill_haste": 0.06}, "rarity": COMMUN, "tier": "C"},
+	{"id": "echarpe_de_grand_mere", "name": "Écharpe de grand-mère", "desc": "À 1 PV : dégâts doublés et +15 % de vitesse", "mods": {"last_breath": 1}, "rarity": RARE, "tier": "B"},
+	{"id": "tirelire_cochon", "name": "Tirelire cochon", "desc": "+1 dégât par tranche de 60 pièces que tu as (au plus +2)", "mods": {"piggy_bank": 1}, "rarity": LEGENDAIRE, "tier": "A"},
+	{"id": "bocal_a_cauchemars", "name": "Bocal à cauchemars", "desc": "Les objets mystères ne sont plus jamais maudits", "mods": {"safe_mystery": 1}, "rarity": COMMUN, "tier": "C"},
+	{"id": "fil_d_ariane", "name": "Fil d'Ariane", "desc": "Une flèche montre toujours le portail ; tous les deux étages, il rend 1 PV", "mods": {"ariadne": 1}, "rarity": RARE, "tier": "B"},
+	{"id": "deja_vu", "name": "Déjà-vu", "desc": "Une fois par tour : si tu meurs, le combat recommence avec tous tes PV", "mods": {"deja_vu": 1}, "rarity": LEGENDAIRE, "tier": "S"},
 ]
 
 # Objets actifs : un seul a la fois, utilise en combat (touche de l'objet actif).

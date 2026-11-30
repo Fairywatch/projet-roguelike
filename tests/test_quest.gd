@@ -56,15 +56,24 @@ func _initialize() -> void:
 		assert(picks.size() == gs.QUEST_CHOICES and picks[0] != picks[1] and rarities[0] == rarities[1])
 		assert(rarities[0] == Items.RARE or rarities[0] == Items.LEGENDAIRE)
 		legendary_pairs += 1 if rarities[0] == Items.LEGENDAIRE else 0
-		gs.legendaries_seen.clear()
+		gs.items_seen.clear()
 	assert(legendary_pairs >= 3 and legendary_pairs <= 60)
 	# Un seul legendaire encore a tomber : la paire est faite de deux rares.
 	var legendary_ids: Array = Items.PASSIVES.filter(func(item): return item["rarity"] == Items.LEGENDAIRE).map(func(item): return item["id"])
-	gs.legendaries_seen = legendary_ids.slice(1)
 	for i in 100:
+		gs.items_seen = legendary_ids.slice(1)
 		var picks: Array = gs.roll_quest_rewards()
 		assert(picks.all(func(id): return Items.find_passive(id)["rarity"] == Items.RARE))
-	gs.legendaries_seen.clear()
+	# Objets uniques : les recompenses deja sorties ne reviennent pas ; a la fin, il n'en reste
+	# qu'une (ou aucune).
+	gs.items_seen.clear()
+	var given := {}
+	for i in 60:
+		for id in gs.roll_quest_rewards():
+			assert(not given.has(id))
+			given[id] = true
+	assert(gs.roll_quest_rewards().size() <= 1)
+	gs.items_seen.clear()
 
 	# Objet perdu : termine des que l'objet est porte.
 	var lost := {"npc": 1, "kind": "objet_perdu", "target": 2, "state": "active", "start_wins": 0, "carried": false}

@@ -7,8 +7,10 @@
 Thumbs.db
 __pycache__/
 
-# Graphe de connaissance local (graphify)
+# Graphe de connaissance local (graphify) et ses hooks Claude Code sur ce PC
 graphify-out/
+.claude/settings.local.json
+.claude/hooks/
 
 # Sauvegardes automatiques de Blender
 *.blend1

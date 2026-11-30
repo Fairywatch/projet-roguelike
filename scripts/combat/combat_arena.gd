@@ -8,6 +8,7 @@ const NORMAL_BOSS_HP := 0.8  # mode Normal : boss moins resistants...
 const NORMAL_BOSS_COOLDOWN := 1.15  # ... et qui attaquent un peu moins souvent
 const MIN_ENEMY_HP_MULT := 0.5  # les passifs n'enlevent jamais plus de la moitie des PV ennemis
 const ARENA_SIZE := Vector2(900, 540)
+const ARENA_PATH := "res://scenes/combat/CombatArena.tscn"
 const SPAWN_MARGIN := 60.0
 const MIN_SPAWN_DISTANCE := 220.0
 
@@ -82,6 +83,10 @@ func _ready() -> void:
 		_on_item_message("Embuscade ! Les cauchemars sont pris de court.", 2.5)
 	GameState.ambush = false
 	GameState.encounter_lead = ""
+	if GameState.deja_vu_replay:
+		GameState.deja_vu_replay = false
+		TitleBanner.show_text($UI, "Déjà-vu...", Color(0.75, 0.6, 1.0))
+		_on_item_message("Déjà-vu : tout recommence, tes PV sont revenus.", 3.0)
 	if lesson:
 		mobs[0].position = player.position + Vector2(170, 0)
 		var tutorial := Tutorial.new()
@@ -258,12 +263,17 @@ func _on_victory() -> void:
 	_leave()
 
 # Le butin tombe au sol : on choisit de le prendre (interagir) ou de garder son objet (continuer).
-# Faux si rien ne tombe (malediction "Poches trouees").
+# Faux si rien ne tombe (malediction "Poches trouees", ou tous les objets deja sortis cette nuit :
+# des pieces a la place).
 func _drop_item() -> bool:
 	var bonus := GameState.BOSS_LOOT_BONUS if is_boss_fight else (ELITE_LOOT_BONUS if had_elite else 0.0)
 	var drop := GameState.roll_drop(bonus)
 	if drop.is_empty():
-		_on_item_message("Poches trouées : rien à ramasser...")
+		if GameState.mod("no_loot") > 0.0:
+			_on_item_message("Poches trouées : rien à ramasser...")
+		else:
+			GameState.coins += GameState.EXHAUSTED_LOOT_COINS
+			_on_item_message("Tous les objets de la nuit sont sortis : +%d pièces" % GameState.EXHAUSTED_LOOT_COINS)
 		return false
 	var pickup := ItemPickup.new()
 	pickup.item_id = drop["id"]
@@ -309,5 +319,8 @@ func _on_player_died() -> void:
 	boss_bar.visible = false
 	TitleBanner.show_text($UI, "Vaincu...", Color(1, 0.45, 0.5))
 	await get_tree().create_timer(1.0, false).timeout
+	if GameState.try_deja_vu():  # Deja-vu : le combat recommence, tous les PV revenus
+		SceneTransition.change_scene(ARENA_PATH)
+		return
 	GameState.apply_combat_death()
 	SceneTransition.change_scene(GameState.MENU_PATH)

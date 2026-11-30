@@ -139,7 +139,7 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	encounter_pause = max(0.0, encounter_pause - delta)
 	guide_timer = max(0.0, guide_timer - delta)
-	guide_arrow.visible = guide_timer > 0.0
+	guide_arrow.visible = guide_timer > 0.0 or GameState.mod("ariadne") > 0.0  # Fil d'Ariane
 	guide_arrow.rotation = (exit_position - player.global_position).angle()
 	_refresh_hud()
 
@@ -268,7 +268,7 @@ func _drop_other_choices(entry: Dictionary) -> void:
 	var ground: Array = GameState.current_floor()["ground_items"]
 	for other in ground.filter(func(e): return e != entry and e.get("choice", "") == entry["choice"]):
 		ground.erase(other)
-		GameState.forget_legendary(other["id"])
+		GameState.forget_item(other["id"])
 	for pickup in generated_root.get_children():
 		if pickup is ItemPickup and pickup.choice == entry["choice"] and pickup.item_id != entry.get("id", "") and not pickup.is_queued_for_deletion():
 			pickup.vanish()

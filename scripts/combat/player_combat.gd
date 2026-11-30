@@ -54,6 +54,12 @@ const DASH_BUFFER := 0.12
 const SHAKE_DECAY := 1.6
 const SHAKE_OFFSET := Vector2(9, 6)
 const DASH_GHOST_EVERY := 0.03
+# Objets a particularite (Items) : Meche de bougie, Berceau a bascule, Comptine, Echarpe.
+const BURN_TIME := 2.0            # Meche de bougie : 1 degat par seconde pendant 2 s
+const CRADLE_TIME := 1.0          # Berceau : immobile 1 s -> le prochain coup est charge
+const CRADLE_PUSH := 60.0         # ... il repousse fort
+const KILL_HASTE_MAX := 5         # Comptine : 5 ennemis vaincus au plus comptent
+const LAST_BREATH_SPEED := 1.15   # Echarpe : a 1 PV, +15 % de vitesse (et degats doubles)
 # Aspiration des ennemis : la force monte et retombe en ~0,3 s au lieu de s'allumer d'un coup, et
 # se voit (le reveur penche vers elle, de la poussiere a ses pieds, des traits de vent).
 const PULL_EASE := 7.0
@@ -135,6 +141,15 @@ var shield := 0
 var style := ""            # style d'attaque (PlayerStats.style) : "" coup de base, estoc, toupie, fronde, maillet
 var style_reach := 1.0
 var dash_hits := false     # Pantoufles-fusees
+var burn_chance := 0.0     # Meche de bougie
+var cradle := false        # Berceau a bascule
+var cradle_still := 0.0    # temps passe immobile
+var cradle_charged := false
+var strike_charged := false  # le coup en cours etait charge (recul en plus)
+var shadow := false        # Ombre du reveur
+var kill_haste := 0.0      # Comptine : acceleration par ennemi vaincu
+var kill_stacks := 0
+var last_breath := false   # Echarpe de grand-mere
 var dash_hit_ids := {}     # ennemis deja touches pendant ce dash
 var box_shape: Shape2D     # forme d'origine du coup (rectangle), remise apres un estoc ou une toupie
 var thrust_shape := RectangleShape2D.new()
@@ -174,6 +189,11 @@ func apply_items() -> void:
 	style = PlayerStats.style()
 	style_reach = PlayerStats.style_reach()
 	dash_hits = PlayerStats.dash_hits()
+	burn_chance = GameState.mod("burn_chance")
+	cradle = GameState.mod("cradle") > 0.0
+	shadow = GameState.mod("shadow_strike") > 0.0
+	kill_haste = GameState.mod("kill_haste")
+	last_breath = GameState.mod("last_breath") > 0.0
 	_sync_sheep()
 	hp = clampi(max_hp - lost, 1, max_hp)  # un +PV max arrive plein
 
@@ -237,11 +257,24 @@ func add_trauma(amount: float) -> void:
 
 func _draw() -> void:
 	Fx.draw_shadow(self, PlayerFrames.SHADOW_Y, 26.0)
+	if cradle:
+		_draw_cradle()
 	if pull.length() > PULL_VISIBLE and not dashing:
 		_draw_wind()
 	if slash_timer > 0.0:
 		_draw_slash()
 		_draw_combo()
+
+# Berceau a bascule : un anneau dore se remplit a ses pieds pendant qu'il reste immobile, puis
+# brille tant que le coup est charge.
+func _draw_cradle() -> void:
+	var progress := 1.0 if cradle_charged else clampf(cradle_still / CRADLE_TIME, 0.0, 1.0)
+	if progress < 0.15:
+		return
+	var gold := Color(1, 0.85, 0.4, 0.9 if cradle_charged else 0.5)
+	draw_set_transform(Vector2(0, PlayerFrames.SHADOW_Y), 0.0, Vector2(1.0, 0.4))
+	draw_arc(Vector2.ZERO, 18.0, -PI / 2.0, -PI / 2.0 + TAU * progress, 24, gold, 3.0)
+	draw_set_transform(Vector2.ZERO)
 
 # Traits de vent qui le depassent dans le sens de l'aspiration (plus nets quand elle est forte).
 func _draw_wind() -> void:
@@ -378,7 +411,7 @@ func _physics_process(delta: float) -> void:
 		if (Input.is_action_pressed("dash") or dash_buffer > 0.0) and dash_cooldown_timer <= 0.0:
 			dash_buffer = 0.0
 			_start_dash()
-		var target := input_vector * move_speed * (CAFE_SPEED_MULT if speed_boost_timer > 0.0 else 1.0)
+		var target := input_vector * move_speed * (CAFE_SPEED_MULT if speed_boost_timer > 0.0 else 1.0) * (LAST_BREATH_SPEED if at_last_breath() else 1.0)
 		move_velocity = move_velocity.move_toward(target, (ACCELERATION if target != Vector2.ZERO else FRICTION) * delta)
 		velocity = move_velocity
 		if slow_timer > 0.0:
@@ -386,6 +419,7 @@ func _physics_process(delta: float) -> void:
 		velocity += pull  # le dash permet d'echapper a une attraction
 	pull = pull.lerp(external_velocity, 1.0 - exp(-PULL_EASE * delta))
 	external_velocity = Vector2.ZERO
+	_charge_cradle(delta)
 	slow_timer = maxf(0.0, slow_timer - delta)
 	sprite.self_modulate = Color(0.7, 0.75, 1.0) if slow_timer > 0.0 else Color.WHITE
 
@@ -401,6 +435,27 @@ func dash_velocity() -> Vector2:
 
 func dash_exit_speed() -> float:
 	return minf(move_speed, DASH_SPEED * 0.5)
+
+# Berceau a bascule : rester immobile charge le prochain coup (il le reste jusqu'a ce coup).
+func _charge_cradle(delta: float) -> void:
+	if not cradle or cradle_charged:
+		return
+	if velocity.length() < 5.0 and not dashing:
+		cradle_still += delta
+		if cradle_still >= CRADLE_TIME:
+			cradle_charged = true
+			Sound.play("ui_select")
+			Fx.flash(sprite, Color(1, 0.85, 0.4), 0.25)
+	else:
+		cradle_still = 0.0
+
+# Echarpe de grand-mere : a 1 PV, degats doubles et +15 % de vitesse.
+func at_last_breath() -> bool:
+	return last_breath and hp == 1
+
+# Comptine : chaque ennemi vaincu raccourcit le temps entre deux attaques.
+func haste_factor() -> float:
+	return 1.0 - kill_haste * kill_stacks
 
 func add_external_velocity(v: Vector2) -> void:
 	external_velocity += v
@@ -477,8 +532,15 @@ func _try_attack() -> void:
 	strike_kind = "heavy" if mallet else ("finisher" if finisher else ("dash" if dash_strike else ""))
 	strike_damage = attack_damage * (2 if finisher or mallet else 1) + (1 if dash_strike else 0)
 	strike_reach = (reach + (FINISHER_REACH if finisher else 0.0) + (DASH_STRIKE_REACH if dash_strike else 0.0)) * style_reach
-	attack_cooldown_timer = attack_cooldown_effective * (FINISHER_RECOVERY if finisher else 1.0)
-	combo_timer = 0.0 if finisher or mallet else attack_cooldown_effective + COMBO_WINDOW
+	strike_charged = cradle_charged
+	if cradle_charged:  # Berceau a bascule
+		strike_damage *= 2
+		cradle_charged = false
+	cradle_still = 0.0
+	if at_last_breath():  # Echarpe de grand-mere
+		strike_damage *= 2
+	attack_cooldown_timer = attack_cooldown_effective * haste_factor() * (FINISHER_RECOVERY if finisher else 1.0)
+	combo_timer = 0.0 if finisher or mallet else attack_cooldown_effective * haste_factor() + COMBO_WINDOW
 	if finisher or mallet:
 		combo = 0
 	swing_side = 1.0 if finisher else -swing_side
@@ -488,6 +550,8 @@ func _try_attack() -> void:
 	Sound.play("slash")
 	slash_timer = ATTACK_DURATION
 	last_attack_time = Time.get_ticks_msec() / 1000.0
+	if shadow:
+		_cast_shadow()
 	if style == "fronde":  # pas de coup au corps a corps : un oreiller (trois au 3e coup)
 		_shoot_pellets(finisher)
 		attacked.emit(global_position + facing * strike_reach)
@@ -518,6 +582,15 @@ func _shape_strike(finisher: bool, dash_strike: bool) -> void:
 			attack_hitbox.position = facing * strike_reach
 			var size := MALLET_SCALE if style == "maillet" else (1.45 if finisher else (1.2 if dash_strike else 1.0))
 			attack_hitbox.scale = Vector2.ONE * size
+
+# Ombre du reveur : l'ombre refera ce coup un peu plus tard, d'ici (ShadowStrike).
+func _cast_shadow() -> void:
+	var echo := ShadowStrike.new()
+	echo.facing = facing
+	echo.reach = strike_reach
+	echo.style = style
+	get_parent().add_child(echo)
+	echo.global_position = global_position
 
 # Fronde : l'oreiller part devant ; au 3e coup, trois oreillers en eventail.
 func _shoot_pellets(finisher: bool) -> void:
@@ -627,6 +700,8 @@ func _mobs_within(radius: float) -> Array:
 
 # Appele par l'arene a chaque ennemi tue.
 func on_enemy_killed() -> void:
+	if kill_haste > 0.0:
+		kill_stacks = mini(KILL_HASTE_MAX, kill_stacks + 1)
 	if heal_on_kill_chance > 0.0 and hp < max_hp and randf() < heal_on_kill_chance:
 		_heal(1)
 
@@ -653,7 +728,7 @@ func apply_hit(area: Node, damage: int, heavy: bool, direction: Vector2) -> void
 	Fx.hitstop(get_tree(), 0.075 if strong else 0.035)
 	var target := area.get_parent()
 	var mallet := heavy and style == "maillet"
-	var push_force := knockback + (MALLET_PUSH if mallet else 0.0)
+	var push_force := knockback + (MALLET_PUSH if mallet else 0.0) + (CRADLE_PUSH if strike_charged else 0.0)
 	if push_force > 0.0 and is_instance_valid(target) and target is CharacterBody2D:
 		var push: Vector2 = (target.global_position - global_position).normalized() * push_force
 		if target.has_method("knock"):
@@ -665,6 +740,8 @@ func apply_hit(area: Node, damage: int, heavy: bool, direction: Vector2) -> void
 		mob.stun(MALLET_STUN)
 	if has_slow_on_hit and is_instance_valid(target) and target.has_method("apply_slow"):
 		target.apply_slow(1.0, 0.5)
+	if burn_chance > 0.0 and mob != null and randf() < burn_chance:  # Meche de bougie
+		mob.ignite(BURN_TIME)
 	if heal_on_hit_chance > 0.0 and hp < max_hp and randf() < heal_on_hit_chance:
 		_heal(1)
 

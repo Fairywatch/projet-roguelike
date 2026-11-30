@@ -156,6 +156,34 @@ ICONS = {
     "moutons_gardiens": ([
         ".WWW......", "WWWWW.WWW.", "WkWWWWWWWW", ".WWWWWkWWW", ".k.k.WWWWW", "......k.k.",
     ], {"W": WHITE, "k": DARK}),
+    # Objets a particularite (un de chaque rarete : combat, risque, regles de la nuit)
+    "meche_de_bougie": ([  # une bougie allumee dans son bougeoir
+        "....y.....", "...yYy....", "...YoY....", "....o.....", "...WWW....", "...WwW....", "...WwW....", "...WwW....", "..GGGGG...",
+    ], {"y": rgba(255, 240, 150), "Y": GOLD, "o": rgba(255, 140, 60), "W": WHITE, "w": LILAC, "G": GOLD_D}),
+    "berceau_a_bascule": ([  # un berceau de bois sur ses patins
+        "BB........", "BbB.......", "BbbBBBBBB.", "BbWWWWWbB.", "BbbbbbbbB.", ".BBBBBBB..", "B.......B.", ".BBBBBBB..",
+    ], {"B": BROWN, "b": rgba(214, 162, 110), "W": WHITE}),
+    "ombre_du_reveur": ([  # la silhouette sombre du reveur, bonnet compris, aux yeux dores
+        "....PP....", "...PPPPp..", "..PPPPPP..", "..PkPPkP..", "..PPPPPP..", "...PPPP...", "..PPPPPP..", ".PPPPPPPP.", ".PP.PP.PP.",
+    ], {"P": rgba(70, 48, 110), "p": LILAC, "k": GOLD}),
+    "comptine": ([  # deux croches liees
+        "....NNNNNN", "....N....N", "....N....N", "..NNN..NNN", ".NNNN.NNNN", "..NN...NN.",
+    ], {"N": BLUE}),
+    "echarpe_de_grand_mere": ([  # une echarpe tricotee a rayures, ses franges
+        "RRRRRRRR..", "rRrRrRrRR.", "RRRRRRRRR.", "......RRr.", "......rRR.", "......RRr.", ".....RrRR.", ".....y.y.y",
+    ], {"R": RED, "r": rgba(150, 40, 60), "y": GOLD}),
+    "tirelire_cochon": ([  # un cochon rose, une piece qui tombe dans la fente
+        "......GG..", "......GG..", "..PPPPPP..", ".PPPkPPPPp", "PPPPPPPPPP", "PPPPPPPPPn", ".PPPPPPPP.", "..P.P.P.P.",
+    ], {"P": rgba(246, 170, 190), "p": rgba(220, 120, 150), "k": DARK, "n": rgba(220, 120, 150), "G": GOLD}),
+    "bocal_a_cauchemars": ([  # un bocal ferme, un tourbillon de cauchemar dedans
+        "..GGGGGG..", "...WWWW...", "..W....W..", ".W.kkk..W.", ".W.k.kk.W.", ".W.kk.k.W.", ".W..kkk.W.", "..WWWWWW..",
+    ], {"G": BROWN, "W": rgba(170, 210, 240), "k": PURPLE}),
+    "fil_d_ariane": ([  # une pelote rouge et son fil qui file
+        "..RRRR....", ".RrRRrR...", "RRrRRrRR..", "RrRRrRRr..", ".RRrRRR...", "..RRRR....", "....r.....", ".....rrrrr",
+    ], {"R": RED, "r": rgba(150, 40, 60)}),
+    "deja_vu": ([  # un cadran et la fleche qui revient en arriere
+        "..LLLLL...", ".L.....L..", "L...k...L.", "L...k...L.", "L...kkk.L.", "L.......L.", ".L.....LA.", "..LLLLLAA.",
+    ], {"L": LILAC, "k": DARK, "A": GOLD}),
     # Objets actifs
     "sept_ans_de_malheur": ([
         ".MMMMM..", "MMWMMk..", "MMMMk.M.", "MMMk.MMM", "MMk.MMWM", ".k.MMMM.",
